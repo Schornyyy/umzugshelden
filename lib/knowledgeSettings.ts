@@ -5,6 +5,7 @@ export const KNOWLEDGE_CATEGORIES = [
   "sales",
   "offering",
   "positioning",
+  "entrepreneurship",
 ] as const;
 
 export const knowledgeCategorySchema = z.enum(KNOWLEDGE_CATEGORIES);
@@ -15,6 +16,7 @@ export const KNOWLEDGE_CATEGORY_LABELS: Record<KnowledgeCategory, string> = {
   sales: "Sales",
   offering: "Offering",
   positioning: "Positionierung",
+  entrepreneurship: "Unternehmertum",
 };
 
 export const knowledgeCreatorSchema = z.object({

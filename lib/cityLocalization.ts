@@ -25,6 +25,7 @@ import { linkCityBlocks } from "@/lib/cityInternalLinks";
 import { buildCityImagePool, loadProjectImages, type ProjectImageSource } from "@/lib/cityImagePool";
 import { containment, contentFingerprint } from "@/lib/contentSimilarity";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
+import { acquireRunLock } from "@/lib/runLock";
 import { fetchRenderedFingerprint, type RenderedFingerprint } from "@/lib/renderedPageContent";
 import { filterGenerationContent, type GenerationPage } from "@/lib/generationPagePolicy";
 import { getGenerationPages } from "@/lib/generationPages";
@@ -575,20 +576,11 @@ export async function duplicateIndividualKeys(ownerId: string, threshold: number
     .map((row) => row.key);
 }
 
-async function acquireLock(reference: FirebaseFirestore.DocumentReference, deadlineAt: number) {
-  return getAdminDatabase().runTransaction(async (transaction) => {
-    const document = await transaction.get(reference);
-    if (!document.exists || document.get("status") !== "running") return false;
-    if (Number(document.get("lockedUntil") || 0) > Date.now()) return false;
-    transaction.update(reference, { lockedUntil: deadlineAt + LOCK_GRACE_MS });
-    return true;
-  });
-}
 
 /** Lokalisiert die nächsten Seiten des Laufs (Admin-Direktlauf und Cron). */
 export async function runCityLocalizationStep(ownerId: string, deadlineAt: number) {
   const reference = cityLocalizationRunReference(ownerId);
-  if (!(await acquireLock(reference, deadlineAt))) {
+  if (!(await acquireRunLock(reference, deadlineAt))) {
     const snapshot = await reference.get();
     return { pending: snapshot.get("status") === "running", message: "Kein Schritt nötig oder ein anderer Schritt läuft." };
   }

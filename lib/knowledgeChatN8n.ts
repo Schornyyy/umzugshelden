@@ -9,13 +9,21 @@ export const KNOWLEDGE_N8N_ROUTES: Record<KnowledgeCategory, string> = {
   sales: "sales-text",
   offering: "offering-text",
   positioning: "positioning-text",
+  entrepreneurship: "unternehmertum-text",
 };
 
+/**
+ * Baut die Produktions-Webhook-URL der Kategorie. Test-Webhooks (`/webhook-test/`)
+ * funktionieren in n8n nur, solange der Editor auf ein Test-Event wartet – der
+ * Chat-Testmodus nutzt deshalb ebenfalls den Produktions-Webhook.
+ */
 export function buildKnowledgeWebhookUrl(
   configuredUrl: string,
   category: KnowledgeCategory,
-  testMode = false,
+  // Bewusst ohne Wirkung, siehe oben; bleibt für bestehende Aufrufe erhalten.
+  _testMode = false,
 ): string {
+  void _testMode;
   const url = new URL(configuredUrl);
   if (!["http:", "https:"].includes(url.protocol)) {
     throw new Error("N8N Webhook URL muss HTTP oder HTTPS verwenden.");
@@ -23,7 +31,7 @@ export function buildKnowledgeWebhookUrl(
   const route = KNOWLEDGE_N8N_ROUTES[category];
   const match = url.pathname.match(/^(.*)\/webhook(?:-test)?\/[^/]*$/);
   const basePath = match?.[1] ?? "";
-  url.pathname = `${basePath}/webhook${testMode ? "-test" : ""}/${route}`;
+  url.pathname = `${basePath}/webhook/${route}`;
   url.search = "";
   url.hash = "";
   return url.toString();

@@ -7,7 +7,10 @@ import {
 } from "@/lib/blogPublicData";
 import { BlogBlocksRenderer } from "@/components/blog/BlogBlockRenderer";
 import CityServiceBlocksRenderer from "@/components/city/CityServiceBlocksRenderer";
-import ContactForm from "@/components/ContactForm";
+import CallbackLeadForm from "@/components/leads/CallbackLeadForm";
+import InlineLeadCta from "@/components/leads/InlineLeadCta";
+import MobileStickyCta from "@/components/leads/MobileStickyCta";
+import ScrollOfferPopup from "@/components/leads/ScrollOfferPopup";
 import { RichTextRender } from "@/components/RichTextRender";
 import {
   Accordion,
@@ -16,12 +19,15 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { normalizeBlogPageSettings } from "@/lib/blogBuilder";
+import { blogLeadFocus, splitForCtas } from "@/lib/blogLeadCta";
+import { LEAD_FORM_ANCHOR } from "@/lib/leadContact";
 import { buildCityServiceRenderContext } from "@/lib/cityServiceRenderContext";
 import type { AdminBlogMainCategory } from "@/types/blog/AdminBlogCategory";
 import type { BlogPage } from "@/types/blog/BlogPage";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Fragment, type ReactNode } from "react";
 
 export const dynamic = "force-dynamic";
 
@@ -190,12 +196,22 @@ async function BlogPageView({ page }: { page: BlogPage }) {
     serviceKey,
     primaryKeyword: page.keywords?.[0],
   });
+  // Kontakt kommt einheitlich als Rückruf-Formular am Artikelende (Ziel aller CTAs)
   const renderedServiceBlocks = page.serviceBlocks?.filter(
-    (block) => block.type !== "cta",
+    (block) => block.type !== "cta" && block.type !== "contact",
   );
-  const hasEmbeddedContact = renderedServiceBlocks?.some(
-    (block) => block.type === "contact" && block.enabled,
-  );
+  const lead = blogLeadFocus(page);
+  let ctaIndex = 0;
+  /** Inhalt in Abschnitte teilen und dazwischen passende Anfrage-Blöcke zeigen. */
+  const withCtas = <T,>(items: readonly T[], render: (chunk: T[]) => ReactNode) =>
+    splitForCtas(items).map((chunk, index, chunks) => (
+      <Fragment key={index}>
+        {render(chunk)}
+        {index < chunks.length - 1 && (
+          <InlineLeadCta heading={lead.headlines[ctaIndex++ % lead.headlines.length]} buttonLabel={lead.buttonLabel} trackingLabel='Blog-CTA' />
+        )}
+      </Fragment>
+    ));
 
   return (
     <div
@@ -246,22 +262,35 @@ async function BlogPageView({ page }: { page: BlogPage }) {
             serviceKey={serviceKey}
             context={serviceContext}
             localSeo={localSeo}
+            leadFocus={{
+              source: lead.source,
+              trackingSource: lead.trackingSource,
+              serviceLabel: lead.serviceLabel,
+              ctaHeadings: lead.headlines,
+              ctaButtonLabel: lead.buttonLabel,
+              formPlacement: "none",
+              maxCtas: 3,
+            }}
           />
         ) : page.blocks?.length ? (
-          <BlogBlocksRenderer blocks={page.blocks} accentColor={settings.accentColor} headingColor={settings.headingColor} />
+          withCtas(page.blocks, (chunk) => (
+            <BlogBlocksRenderer blocks={chunk} accentColor={settings.accentColor} headingColor={settings.headingColor} />
+          ))
         ) : (
-          <div className='mx-auto w-full max-w-4xl space-y-12 px-5 sm:px-10'>
-            {page.sections.map((section, index) => (
-              <section key={`${section.titel}-${index}`} className='space-y-4'>
-                <h2 className='text-2xl font-semibold' style={{ color: settings.headingColor }}>{section.titel}</h2>
-                {section.image && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={section.image} alt={section.titel} className='w-full rounded object-cover' />
-                )}
-                <RichTextRender value={section.text} />
-              </section>
-            ))}
-          </div>
+          withCtas(page.sections, (chunk) => (
+            <div className='mx-auto w-full max-w-4xl space-y-12 px-5 sm:px-10'>
+              {chunk.map((section, index) => (
+                <section key={`${section.titel}-${index}`} className='space-y-4'>
+                  <h2 className='text-2xl font-semibold' style={{ color: settings.headingColor }}>{section.titel}</h2>
+                  {section.image && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={section.image} alt={section.titel} className='w-full rounded object-cover' />
+                  )}
+                  <RichTextRender value={section.text} />
+                </section>
+              ))}
+            </div>
+          ))
         )}
 
         {!!page.faq?.length && (
@@ -278,24 +307,19 @@ async function BlogPageView({ page }: { page: BlogPage }) {
           </section>
         )}
 
-        {!hasEmbeddedContact && (
-          <section className='mx-5 mb-10 rounded-xl bg-navy p-6 text-white md:mx-10 md:p-10'>
-            <div className='grid items-start gap-8 lg:grid-cols-2'>
-              <div className='space-y-3'>
-                <h2 className='text-2xl font-bold text-primary md:text-3xl'>
-                  Jetzt kostenlos und unverbindlich anfragen
-                </h2>
-                <p className='text-sm leading-6 text-gray-300'>
-                  Beschreiben Sie kurz Ihr Vorhaben. Wir melden uns persönlich
-                  bei Ihnen und besprechen die nächsten Schritte.
-                </p>
-              </div>
-              <div className='rounded-xl bg-white/10 p-5'>
-                <ContactForm dark />
-              </div>
-            </div>
-          </section>
-        )}
+        <section className='mx-5 mb-10 rounded-xl bg-navy p-6 text-white md:mx-10 md:p-10'>
+          <div id={LEAD_FORM_ANCHOR} className='mx-auto max-w-xl scroll-mt-24'>
+            <CallbackLeadForm
+              variant='dark'
+              source={lead.source}
+              trackingSource={lead.trackingSource}
+              serviceLabel={lead.serviceLabel}
+              cityName={lead.cityName || undefined}
+              title={lead.popupTitle}
+              description={lead.popupText}
+            />
+          </div>
+        </section>
         <script
           type='application/ld+json'
           dangerouslySetInnerHTML={{
@@ -312,6 +336,16 @@ async function BlogPageView({ page }: { page: BlogPage }) {
           }}
         />
       </article>
+      <ScrollOfferPopup
+        title={lead.popupTitle}
+        text={lead.popupText}
+        buttonLabel={lead.buttonLabel}
+        source={lead.source}
+        trackingSource={lead.trackingSource}
+        serviceLabel={lead.serviceLabel}
+        cityName={lead.cityName || undefined}
+      />
+      <MobileStickyCta />
     </div>
   );
 }

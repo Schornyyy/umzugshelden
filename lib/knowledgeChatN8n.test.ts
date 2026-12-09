@@ -21,6 +21,7 @@ test("knowledge categories use their configured n8n routes", () => {
     sales: "sales-text",
     offering: "offering-text",
     positioning: "positioning-text",
+    entrepreneurship: "unternehmertum-text",
   });
   assert.equal(
     buildKnowledgeWebhookUrl(

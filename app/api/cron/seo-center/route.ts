@@ -1,0 +1,64 @@
+import { NextResponse } from "next/server";
+import { authorizeCronRequest } from "@/lib/adminApiAuth";
+import { restartWeeklyAutopilot, runSeoAutopilotStep, seoAutopilotReference } from "@/lib/seoAutopilot";
+import { runRankTracking, runSeoStep, seoRunReference } from "@/lib/seoCenterRun";
+
+export const runtime = "nodejs";
+/** Ein Schritt bearbeitet mehrere Seiten parallel; Gemini braucht unter Last bis zu ~55 s. */
+export const maxDuration = 120;
+
+const WORK_BUDGET_MS = 110_000;
+/** Ein Analyse- oder Inhaltsschritt braucht bis zu ~60 s. */
+const NEXT_STEP_MIN_MS = 65_000;
+/** Parallele Worker je Cron-Aufruf (× 6 Seiten je Schritt), falls kein Browserfenster offen ist. */
+const CRON_WORKERS = 8;
+
+type StepResult = { pending: boolean; idle?: boolean; message: string };
+
+/** Mehrere Worker parallel; jeder macht Schritte, solange sicher Zeit für einen weiteren bleibt. */
+async function runWorkers(step: () => Promise<StepResult>, deadlineAt: number) {
+  const messages: string[] = [];
+  let pending = true;
+  await Promise.all(
+    Array.from({ length: CRON_WORKERS }, async () => {
+      let result = await step();
+      messages.push(result.message);
+      while (result.pending && !result.idle && deadlineAt - Date.now() > NEXT_STEP_MIN_MS) {
+        result = await step();
+        messages.push(result.message);
+      }
+      pending &&= result.pending;
+    }),
+  );
+  return { pending, messages };
+}
+
+/**
+ * Arbeitet den SEO-Autopiloten bzw. einen laufenden Analyse-/Umsetzungs-Lauf ab;
+ * ist nichts aktiv, startet der wöchentliche Autopilot (falls aktiviert) oder es
+ * läuft das wöchentliche Rank-Tracking (jede Seite einmal pro Woche).
+ */
+export async function GET(request: Request) {
+  const deadlineAt = Date.now() + WORK_BUDGET_MS;
+  if (!authorizeCronRequest(request)) {
+    return NextResponse.json({ success: false, error: "Nicht autorisiert" }, { status: 401 });
+  }
+  const ownerId = process.env.NEXT_PUBLIC_OWNERID?.trim();
+  if (!ownerId) return NextResponse.json({ success: false, error: "NEXT_PUBLIC_OWNERID fehlt" }, { status: 500 });
+  try {
+    if ((await seoAutopilotReference(ownerId).get()).get("status") === "running") {
+      return NextResponse.json({ success: true, mode: "autopilot", ...(await runWorkers(() => runSeoAutopilotStep(ownerId, deadlineAt), deadlineAt)) });
+    }
+    const run = await seoRunReference(ownerId).get();
+    if (run.get("status") === "running") {
+      return NextResponse.json({ success: true, mode: run.get("mode") ?? "audit", ...(await runWorkers(() => runSeoStep(ownerId, deadlineAt), deadlineAt)) });
+    }
+    if (await restartWeeklyAutopilot(ownerId)) {
+      return NextResponse.json({ success: true, mode: "autopilot", messages: ["Wöchentlicher Autopilot gestartet."] });
+    }
+    return NextResponse.json({ success: true, mode: "rank-tracking", ...(await runRankTracking(ownerId, deadlineAt)) });
+  } catch (error) {
+    console.error("SEO cron failed", error);
+    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Fehler" }, { status: 500 });
+  }
+}

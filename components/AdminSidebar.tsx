@@ -29,6 +29,7 @@ import {
   Factory,
   Inbox,
   ListChecks,
+  ChartNoAxesCombined,
   FolderKanban,
   LayoutTemplate,
   MapPinned,
@@ -174,6 +175,17 @@ const data = {
           title: "Material-Preisliste",
           url: "/material-preisliste",
           icon: PackageCheck,
+        },
+      ],
+    },
+    {
+      title: "SEO",
+      url: "/seo",
+      items: [
+        {
+          title: "SEO-Center",
+          url: "/seo",
+          icon: ChartNoAxesCombined,
         },
       ],
     },

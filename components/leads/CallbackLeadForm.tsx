@@ -2,7 +2,7 @@
 
 import { createRequest } from "@/actions/requestsActions";
 import { trackGoogleAnalyticsEvent } from "@/lib/googleAnalytics";
-import { CALLBACK_PROMISE, LEAD_PHONE_HREF } from "@/lib/leadContact";
+import { CALLBACK_PROMISE, LEAD_PHONE_HREF, markLeadSubmitted } from "@/lib/leadContact";
 import { Check, Clock3, LoaderCircle, LockKeyhole, Phone, PhoneCall } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -106,6 +106,7 @@ export default function CallbackLeadForm({
         `Rückruf-Anfrage (${serviceLabel}${cityName ? `, ${cityName}` : ""}) von ${trimmedName}`,
         message,
       );
+      markLeadSubmitted();
       setSubmitted(true);
       setName("");
       setPhone("");

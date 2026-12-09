@@ -3,6 +3,7 @@ import "server-only";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { SeoPageMetrics } from "@/types/city/SeoAnalysis";
+import type { SeoContentFeatures } from "@/types/seo/SeoCenter";
 import { cleanArticleHtml } from "@/lib/blogResearchText";
 
 const MAX_HTML_BYTES = 1_500_000;
@@ -210,6 +211,16 @@ export async function analyzeSeoPage(
   isAllowedUrl?: (url: string) => boolean,
 ): Promise<SeoPageMetrics> {
   const { html, finalUrl, statusCode } = await fetchHtml(rawUrl, isAllowedUrl);
+  return metricsFromHtml(html, finalUrl, statusCode, rawUrl, trackedKeywords);
+}
+
+function metricsFromHtml(
+  html: string,
+  finalUrl: string,
+  statusCode: number,
+  rawUrl: string,
+  trackedKeywords: string[],
+): SeoPageMetrics {
   const title = tagContents(html, "title")[0] ?? "";
   const metaDescription = metaContent(html, "description");
   const canonicalTag = (html.match(/<link\b[^>]*rel\s*=\s*(?:"canonical"|'canonical')[^>]*>/i) ??
@@ -291,6 +302,76 @@ export async function analyzeSeoPage(
     externalLinks,
     score: checks.filter(Boolean).length * 10,
   };
+}
+
+const normalize = (value: string) =>
+  value.toLocaleLowerCase("de").replace(/ä/gu, "ae").replace(/ö/gu, "oe").replace(/ü/gu, "ue").replace(/ß/gu, "ss");
+
+/** Alle Wörter des Keywords (ohne Füllwörter) kommen im Text vor. */
+function containsKeyword(value: string, keywordWords: string[]) {
+  const text = normalize(value);
+  return keywordWords.length > 0 && keywordWords.every((word) => text.includes(word));
+}
+
+/** Inhalts- und Struktursignale für den Vergleich mit der Konkurrenz. */
+function contentFeatures(html: string, text: string, metrics: SeoPageMetrics, keyword: string): SeoContentFeatures {
+  const keywordWords = normalize(keyword).split(/\s+/u).filter((word) => word.length > 2 && !stopWords.has(word));
+  const words = text.match(/[\p{L}\p{N}-]+/gu) ?? [];
+  const sentences = text.split(/[.!?]+(?:\s|$)/u).filter((sentence) => sentence.trim().split(/\s+/u).length >= 3);
+  const normalizedWords = words.map(normalize);
+  const keywordHits = keywordWords.reduce((sum, word) => sum + normalizedWords.filter((entry) => entry.includes(word)).length, 0);
+  const headings = [...metrics.headings.h2, ...metrics.headings.h3].join(" ").toLocaleLowerCase("de");
+  const lower = html.toLocaleLowerCase("de");
+  return {
+    faq: metrics.schemaTypes.includes("FAQPage") || /faq|häufig|fragen/u.test(headings),
+    pricing: /preis|kosten|€|euro/u.test(headings) || /\d+(?:[.,]\d+)?\s?(?:€|euro)/u.test(text.toLocaleLowerCase("de")),
+    tables: (html.match(/<table\b/gi) ?? []).length,
+    lists: (html.match(/<(?:ul|ol)\b/gi) ?? []).length,
+    videos: (html.match(/<video\b|youtube\.com\/embed|player\.vimeo/gi) ?? []).length,
+    forms: (html.match(/<form\b/gi) ?? []).length,
+    phoneLinks: (html.match(/href\s*=\s*["']tel:/gi) ?? []).length,
+    reviews: metrics.schemaTypes.some((type) => /Review|AggregateRating/u.test(type)) || /bewertung|rezension|kundenstimme|sterne/u.test(lower),
+    avgSentenceWords: sentences.length ? Math.round(words.length / sentences.length) : 0,
+    mainWords: words.length,
+    keywordInTitle: containsKeyword(metrics.title, keywordWords),
+    keywordInH1: containsKeyword(metrics.headings.h1.join(" "), keywordWords),
+    keywordInUrl: containsKeyword(decodeURIComponent(new URL(metrics.finalUrl).pathname).replace(/[-/]/gu, " "), keywordWords),
+    keywordDensity: words.length && keywordWords.length ? Math.round((keywordHits / keywordWords.length / words.length) * 1_000) / 10 : 0,
+  };
+}
+
+const BOILERPLATE = /<(script|style|noscript|nav|header|footer|aside|menu|dialog|svg|canvas|iframe|template)\b[\s\S]*?<\/\1>/gi;
+
+/**
+ * Lesbarer Hauptinhalt: <main>, wenn es den Großteil des Inhalts enthält, sonst der
+ * ganze <body> – jeweils ohne Navigation, Kopf- und Fußbereich.
+ */
+export function mainContentText(html: string) {
+  const toText = (fragment: string) =>
+    decodeHtml(
+      fragment
+        .replace(BOILERPLATE, " ")
+        .replace(/<!--[\s\S]*?-->/g, " ")
+        .replace(/<\/(p|div|section|article|li|h[1-6]|tr|td|th|dd|dt|blockquote)>/gi, ". ")
+        .replace(/<[^>]*>/g, " "),
+    )
+      .replace(/(\.\s*){2,}/gu, ". ")
+      .trim();
+  const body = toText(html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? html);
+  const main = (html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) ?? [])[1];
+  const mainText = main ? toText(main) : "";
+  return mainText.length >= body.length * 0.5 ? mainText : body;
+}
+
+/**
+ * Vollständige Seitenanalyse für den Wettbewerbsvergleich:
+ * Kennzahlen, lesbarer Hauptinhalt (für die Termanalyse) und Inhaltssignale.
+ */
+export async function analyzeSeoPageContent(rawUrl: string, keyword: string) {
+  const { html, finalUrl, statusCode } = await fetchHtml(rawUrl);
+  const metrics = metricsFromHtml(html, finalUrl, statusCode, rawUrl, [keyword]);
+  const text = mainContentText(html);
+  return { metrics, text, features: contentFeatures(html, text, metrics, keyword) };
 }
 
 export async function scrapeSeoPageText(rawUrl: string): Promise<{

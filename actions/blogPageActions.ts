@@ -2,6 +2,8 @@
 
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { generateBlogLeadCta } from "@/lib/blogLeadCtaAi";
 import { z } from "zod";
 import { cacheManager } from "@/lib/cache";
 import type {
@@ -291,6 +293,13 @@ function revalidateBlogRoutes(subcategorySlug: string, slug?: string) {
   } catch {}
 }
 
+/** Zum neuen Artikel passende Anfrage-Texte im Hintergrund erzeugen (ohne Texte gelten Standardtexte). */
+function scheduleLeadCta(blogId: string) {
+  after(async () => {
+    await generateBlogLeadCta(blogId).catch((error) => console.warn("Blog-CTA-Texte fehlgeschlagen", blogId, error));
+  });
+}
+
 export async function createBlogPage(input: CreateBlogPageInput): Promise<string> {
   const parsed = baseSchema.parse({
     titel: input.titel,
@@ -382,6 +391,7 @@ export async function createBlogPage(input: CreateBlogPageInput): Promise<string
       }));
       invalidateCaches(parsed.subcategorySlug, slug);
       revalidateBlogRoutes(parsed.subcategorySlug, slug);
+      scheduleLeadCta(ref.id);
       return ref.id;
     }
   } else {
@@ -412,6 +422,7 @@ export async function createBlogPage(input: CreateBlogPageInput): Promise<string
     }));
     invalidateCaches(parsed.subcategorySlug, slug);
     revalidateBlogRoutes(parsed.subcategorySlug, slug);
+    scheduleLeadCta(docRef.id);
     return docRef.id;
   }
 }

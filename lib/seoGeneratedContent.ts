@@ -91,7 +91,8 @@ export function truncateAtWord(value: string, maxLength: number): string {
   const cut = text.slice(0, maxLength + 1);
   const boundary = cut.lastIndexOf(" ");
   return (boundary > maxLength * 0.6 ? cut.slice(0, boundary) : text.slice(0, maxLength))
-    .replace(/[\s,;:–-]+$/u, "")
+    // Keine hängenden Trenner wie „|“ oder „–“ am Ende eines gekürzten Titels
+    .replace(/[\s,;:–—|·/&-]+$/u, "")
     .trim();
 }
 

@@ -29,6 +29,7 @@ import type { AdminBlogMainCategory } from "@/types/blog/AdminBlogCategory";
 import { slugify } from "@/utils/slugify";
 import { indexBlogKeywordResearch } from "@/lib/blogResearchIndex";
 import { fetchBlogN8nText } from "@/lib/blogN8n";
+import { categoryForService, chooseSubcategory } from "@/lib/blogWorkflowPlanning";
 import {
   applyAuditedLinks,
   auditInternalLinks,
@@ -53,7 +54,6 @@ const PROPOSAL_COLLECTION = "blogGenerationProposals";
 const ROTATION_COLLECTION = "blogGenerationRotation";
 const KEYWORD_REGISTRY_COLLECTION = "blogKeywordRegistry";
 const BLOG_COLLECTION = "blogPages_umzugshelden";
-const SUBCATEGORY_COLLECTION = "blogSubcategories_umzugshelden";
 const BLOG_OPTIMIZATION_INTERVAL_MS = 30 * 24 * 60 * 60 * 1_000;
 const KEYWORD_RESERVATION_MS = 24 * 60 * 60 * 1_000;
 
@@ -137,12 +137,6 @@ const qualitySchema = z.object({
   ).max(12),
 });
 
-function categoryForService(serviceKey: CityServiceKey): AdminBlogMainCategory {
-  if (serviceKey === "entruempelung") return "entrümpelung";
-  if (serviceKey === "anstricharbeiten") return "streicharbeit";
-  if (serviceKey === "moebel-service") return "ratgeber";
-  return "umzug";
-}
 
 
 function createFallbackBlogBlueprint(input: {
@@ -262,20 +256,6 @@ function createInternalLinkCatalog(
   });
 }
 
-async function chooseSubcategory(mainCategory: AdminBlogMainCategory) {
-  const snapshot = await getAdminDatabase()
-    .collection(SUBCATEGORY_COLLECTION)
-    .where("mainCategory", "==", mainCategory)
-    .limit(1)
-    .get();
-  const document = snapshot.docs[0];
-  if (!document) {
-    throw new Error(
-      `Für die Blog-Hauptkategorie ${mainCategory} fehlt eine Unterkategorie.`,
-    );
-  }
-  return String(document.get("slug"));
-}
 
 
 async function createQueuedWorkflows(input: {
@@ -553,7 +533,8 @@ export async function POST(request: Request) {
     const cityName = String(workflow.cityName);
     const n8nText = typeof workflow.n8nText === "string" ? workflow.n8nText : "";
 
-    if (stage === "n8n" || (!n8nText && ["links", "quality"].includes(stage))) {
+    // skipN8n: n8n war nicht erreichbar – der Artikel wird ohne n8n-Material fertiggestellt (Autopilot)
+    if (workflow.skipN8n !== true && (stage === "n8n" || (!n8nText && ["links", "quality"].includes(stage)))) {
       const text = await fetchBlogN8nText(
         String(workflow.keyword || ""),
         remainingApiTime(deadlineAt),
@@ -1443,6 +1424,10 @@ Antworte ausschließlich als JSON:
           generationWarnings: Array.isArray(workflow.warnings)
             ? workflow.warnings
             : [],
+          autopilotRunId:
+            typeof workflow.autopilotRunId === "string"
+              ? workflow.autopilotRunId
+              : null,
           createdAt: now,
         });
         if (workflow.operation !== "optimize") {

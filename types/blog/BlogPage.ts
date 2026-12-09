@@ -136,6 +136,8 @@ export interface BlogPage {
   serviceBlocks?: CityServiceBlock[]; // shared service-page visual builder
   serviceKey?: CityServiceKey;
   cityName?: string;
+  /** Zum Artikel passende Anfrage-Texte (KI); ohne sie gelten Standardtexte je Leistung. */
+  leadCta?: { headlines: string[]; popupTitle: string; popupText: string; buttonLabel: string; generatedAt?: number };
   settings?: BlogPageSettings;
   visible: boolean;         // publish flag
   createdAt: number;        // epoch ms

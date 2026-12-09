@@ -13,6 +13,7 @@ test("all knowledge categories have an admin label", () => {
     "sales",
     "offering",
     "positioning",
+    "entrepreneurship",
   ]);
   for (const category of KNOWLEDGE_CATEGORIES) {
     assert.ok(KNOWLEDGE_CATEGORY_LABELS[category]);

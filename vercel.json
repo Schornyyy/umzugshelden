@@ -17,6 +17,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/seo-center",
+      "schedule": "*/2 * * * *"
+    },
+    {
       "path": "/api/cron/crm-appointment-reminders",
       "schedule": "* * * * *"
     }

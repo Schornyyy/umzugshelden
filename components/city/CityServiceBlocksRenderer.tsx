@@ -53,7 +53,18 @@ type Props = {
    * Seiten, deren Ziel Anfragen sind: kurzes Rückruf-Formular im Hero und
    * Anfrage-Blöcke zwischen den Inhalten.
    */
-  leadFocus?: { source: string; trackingSource: string; serviceLabel: string };
+  leadFocus?: {
+    source: string;
+    trackingSource: string;
+    serviceLabel: string;
+    /** Eigene Überschriften der Anfrage-Blöcke (z. B. passend zum Blogartikel), der Reihe nach. */
+    ctaHeadings?: string[];
+    ctaButtonLabel?: string;
+    /** "none": Die Seite stellt das Formular selbst bereit (z. B. am Ende eines Blogartikels). */
+    formPlacement?: "top" | "none";
+    /** Höchstzahl der Anfrage-Blöcke zwischen den Inhalten. */
+    maxCtas?: number;
+  };
   /** Stadt-spezifische Beschreibungen für Leistungskarten (sonst Standardtext). */
   serviceSummaries?: Partial<Record<CityServiceKey, string>>;
 };
@@ -277,11 +288,13 @@ export default function CityServiceBlocksRenderer({
   visibleBlocks.forEach((block, index) => {
     if (!LEAD_CTA_AFTER_TYPES.has(block.type)) return;
     contentCount += 1;
-    if (contentCount % LEAD_CTA_EVERY === 0 && ctaAfterIndexes.size < LEAD_CTA_MAX) ctaAfterIndexes.add(index);
+    if (contentCount % LEAD_CTA_EVERY === 0 && ctaAfterIndexes.size < (leadFocus?.maxCtas ?? LEAD_CTA_MAX)) ctaAfterIndexes.add(index);
   });
 
   // Ohne Hero gäbe es kein Formular, zu dem die Anfrage-Buttons springen können.
-  const needsLeadForm = Boolean(leadFocus) && !editorMode && !visibleBlocks.some((block) => block.type === "hero");
+  const needsLeadForm =
+    Boolean(leadFocus) && leadFocus?.formPlacement !== "none" && !editorMode && !visibleBlocks.some((block) => block.type === "hero");
+  const ctaOrder = [...ctaAfterIndexes];
 
   return (
     <div className='flex flex-col'>
@@ -1273,7 +1286,14 @@ export default function CityServiceBlocksRenderer({
                 {content}
               </BlockStyleBoundary>
               {showLeadCta && (
-                <InlineLeadCta heading={`${leadFocus.serviceLabel} in ${cityName}: jetzt kostenlos anfragen`} />
+                <InlineLeadCta
+                  heading={
+                    leadFocus.ctaHeadings?.length
+                      ? leadFocus.ctaHeadings[ctaOrder.indexOf(index) % leadFocus.ctaHeadings.length]
+                      : `${leadFocus.serviceLabel} in ${cityName}: jetzt kostenlos anfragen`
+                  }
+                  buttonLabel={leadFocus.ctaButtonLabel}
+                />
               )}
             </Fragment>
           );
