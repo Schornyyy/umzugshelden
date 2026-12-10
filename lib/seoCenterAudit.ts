@@ -39,7 +39,20 @@ const text = (min: number, max: number) =>
 const list = <T extends z.ZodTypeAny>(item: T, max: number) => z.array(item).transform((items) => items.slice(0, max));
 const subScore = z.number().min(0).max(100).transform(Math.round);
 
-const reportSchema = z.object({
+const SUB_SCORE_KEYS = ["content", "relevance", "technical", "local", "conversion"] as const;
+
+/** Fehlt der KI ein Teilwert, gilt die Gesamtbewertung – statt die ganze Analyse zu verwerfen. */
+function fillSubScores(value: unknown) {
+  if (!value || typeof value !== "object") return value;
+  const report = value as { score?: unknown; subScores?: Record<string, unknown> };
+  const subScores = { ...(report.subScores ?? {}) };
+  SUB_SCORE_KEYS.forEach((key) => {
+    if (typeof subScores[key] !== "number") subScores[key] = report.score;
+  });
+  return { ...report, subScores };
+}
+
+const reportSchema = z.preprocess(fillSubScores, z.object({
   score: subScore,
   subScores: z.object({ content: subScore, relevance: subScore, technical: subScore, local: subScore, conversion: subScore }),
   summary: text(20, 1_500),
@@ -78,7 +91,7 @@ const reportSchema = z.object({
   contentGaps: list(z.object({ heading: text(3, 150), brief: text(10, 600) }), 6),
   faqSuggestions: list(z.object({ question: text(5, 250), answer: text(10, 800) }), 6),
   localSeo: list(text(5, 400), 6),
-});
+}));
 
 const REPORT_JSON_FORMAT = `{"score":number,"subScores":{"content":number,"relevance":number,"technical":number,"local":number,"conversion":number},"summary":string,"searchIntent":string,"competitorInsights":[{"domain":string,"rank":number|null,"strengths":[string]}],"ourStrengths":[string],"topicCoverage":[{"topic":string,"competitors":number,"covered":boolean,"note":string}],"optimizationPlan":[{"action":"behalten"|"überarbeiten"|"entfernen"|"neu","blockId":string|null,"target":string,"reason":string}],"issues":[{"priority":"hoch"|"mittel"|"niedrig","area":string,"finding":string,"action":string,"fix":"meta"|"content"|"faq"|"manual"}],"recommendedTitle":string,"recommendedMetaDescription":string,"recommendedH1":string,"contentGaps":[{"heading":string,"brief":string}],"faqSuggestions":[{"question":string,"answer":string}],"localSeo":[string]}`;
 

@@ -79,6 +79,7 @@ const page = async () => {
         <WhyUsSection />
         <ServicesSection />
         <ProcessSection />
+        <TipsSection />
         <AboutSection />
         <RegionSection />
         <ReviewCarousel initialReviews={reviews} />
@@ -160,13 +161,13 @@ const WhyUsSection = () => {
         <div className='grid grid-cols-1 md:grid-cols-2 gap-16 items-start'>
           <div>
             <h2 className='font-sans font-bold text-4xl md:text-5xl text-navy leading-tight'>
-              Ihr zuverlässiger Partner für stressfreie Umzüge im Kreis Olpe und
+              Ihr Umzugsunternehmen für stressfreie Umzüge im Kreis Olpe und
               Umgebung
             </h2>
           </div>
           <div className='pt-2'>
             <p className='font-body text-gray-600 text-lg leading-relaxed'>
-              Bei Umzugshelden stehen Sie im Mittelpunkt. Wir bieten Ihnen ein
+              Bei den Umzugshelden, Ihrer Umzugsfirma aus Drolshagen, stehen Sie im Mittelpunkt. Wir bieten Ihnen ein
               umfassendes Umzugspaket – von der sorgfältigen Planung über den
               professionellen Transport bis hin zum Aufbau in Ihrem neuen
               Zuhause. Unser eingespieltes Team sorgt dafür, dass Ihr Umzug
@@ -359,6 +360,63 @@ const ProcessSection = () => (
           </li>
         ))}
       </ol>
+    </div>
+  </section>
+);
+
+/* ─────────────────────────── TIPPS ─────────────────────────── */
+const tips = [
+  {
+    title: "Früh planen",
+    text: "Fragen Sie Ihre Umzugsfirma möglichst früh an – besonders zum Monatsende und in den Sommermonaten sind Termine gefragt.",
+  },
+  {
+    title: "Halteverbotszone klären",
+    text: "Ist vor dem Haus wenig Platz, lässt sich bei der Stadt oder Gemeinde eine Halteverbotszone für den Umzugstag beantragen. Das verkürzt Tragewege und spart Zeit.",
+  },
+  {
+    title: "Vorher aussortieren",
+    text: "Was nicht mehr gebraucht wird, muss nicht mit. Eine Entrümpelung vor dem Umzug senkt das Volumen – und damit oft auch die Kosten.",
+  },
+  {
+    title: "Kartons richtig packen",
+    text: "Schweres in kleine Kartons, Leichtes in große, alles mit Raum und Inhalt beschriften. So geht das Einräumen in der neuen Wohnung schneller.",
+  },
+  {
+    title: "Übergabe vorbereiten",
+    text: "Prüfen Sie Ihren Mietvertrag auf Schönheitsreparaturen. Anstricharbeiten und Löcher in den Wänden lassen sich gut direkt mit dem Umzug erledigen.",
+  },
+  {
+    title: "Wichtige Unterlagen griffbereit",
+    text: "Ausweise, Verträge, Schlüssel und Medikamente gehören in eine eigene Tasche, die Sie selbst transportieren.",
+  },
+];
+
+const TipsSection = () => (
+  <section className='bg-gray-50 py-20' id='tipps'>
+    <div className='container mx-auto px-4'>
+      <div className='grid grid-cols-1 gap-12 lg:grid-cols-3'>
+        <div>
+          <h2 className='font-sans text-3xl font-bold text-navy md:text-4xl'>
+            Das richtige Umzugsunternehmen finden – und gut vorbereitet sein
+          </h2>
+          <p className='mt-4 font-body leading-relaxed text-gray-600'>
+            Ein gutes Umzugsunternehmen erkennen Sie an einer persönlichen
+            Beratung, einem nachvollziehbaren Angebot und festen Ansprechpartnern.
+            Als Umzugsfirma aus dem Kreis Olpe kennen die Umzugshelden die Wege,
+            Treppenhäuser und Gegebenheiten in der Region. Mit diesen Tipps wird
+            Ihr Umzug noch entspannter.
+          </p>
+        </div>
+        <ul className='grid grid-cols-1 gap-6 sm:grid-cols-2 lg:col-span-2'>
+          {tips.map((tip) => (
+            <li key={tip.title} className='rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-100'>
+              <h3 className='font-sans text-lg font-semibold text-navy'>{tip.title}</h3>
+              <p className='mt-2 font-body text-sm leading-relaxed text-gray-600'>{tip.text}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   </section>
 );
