@@ -4,46 +4,92 @@ import Link from "next/link";
 import Image from "next/image";
 import ContactForm from "@/components/ContactForm";
 import ReviewCarousel from "@/components/reviews/ReviewCarousel";
+import ServiceSchema from "@/components/ServiceSchema";
+import FAQBlock from "@/components/utils/FAQBlock";
+import type { Review } from "@/lib/reviewSettings";
+import { getPublicReviewSettings } from "@/lib/reviewSettingsServer";
+import type { FAQType } from "@/types/utils/FAQType";
+import { slugify } from "@/utils/slugify";
+
+const TITLE = "Umzugshelden | Umzug & Entrümpelung im Kreis Olpe";
+const DESCRIPTION =
+  "Umzugshelden aus Drolshagen: Umzüge, Entrümpelung, Seniorenumzug, Möbelmontage und Anstricharbeiten im Kreis Olpe und Umgebung. Jetzt kostenloses Angebot anfordern!";
+
+export const revalidate = 3600;
 
 export async function generateMetadata() {
   return {
-    title: "Umzugshelden — Ihr zuverlässiger Umzugsservice",
-    description:
-      "Umzugshelden – Ihr Umzugsservice im Kreis Olpe und 25 km Umkreis: schnell, zuverlässig und günstig. Kostenlose Anfrage stellen!",
+    title: TITLE,
+    description: DESCRIPTION,
+    alternates: { canonical: "/" },
     openGraph: {
-      title: "Umzugshelden — Ihr zuverlässiger Umzugsservice",
-      description:
-        "Professioneller Umzugsservice – schnelle Reaktionen und faire Preise. Kostenloses Angebot anfordern!",
+      title: TITLE,
+      description: DESCRIPTION,
       url: "https://www.umzugshelden.io",
+      siteName: "Umzugshelden",
+      locale: "de_DE",
+      type: "website",
       images: [
         {
           url: "/images/Umzugsunternhemen_olpe.png",
           width: 1200,
           height: 630,
-          alt: "Umzugshelden Fahrzeug",
+          alt: "Umzugshelden Umzugswagen im Kreis Olpe",
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Umzugshelden — Ihr zuverlässiger Umzugsservice",
-      description:
-        "Professioneller Umzugsservice – schnell, zuverlässig und günstig.",
-      image: "/images/Umzugsunternhemen_olpe.png",
+      title: TITLE,
+      description: DESCRIPTION,
+      images: ["/images/Umzugsunternhemen_olpe.png"],
     },
   };
 }
 
-const page = () => {
+async function loadReviews(): Promise<Review[] | undefined> {
+  try {
+    return (await getPublicReviewSettings()).reviews;
+  } catch (error) {
+    // Ohne Bewertungen ausliefern; das Karussell lädt sie dann im Browser nach.
+    console.error("Bewertungen für die Startseite nicht verfügbar:", error);
+    return undefined;
+  }
+}
+
+const page = async () => {
+  const reviews = await loadReviews();
   return (
-    <div className='flex flex-col'>
-      <Hero />
-      <WhyUsSection />
-      <ServicesSection />
-      <AboutSection />
-      <ReviewCarousel />
-      <CTASection />
-    </div>
+    <>
+      <ServiceSchema
+        name='Umzugshelden – Umzugsunternehmen im Kreis Olpe'
+        serviceType='Umzugsservice'
+        description={DESCRIPTION}
+        path='/'
+        region='Kreis Olpe'
+        image='/images/Umzugsunternhemen_olpe.png'
+        imageAlt='Umzugshelden Umzugswagen im Kreis Olpe'
+        alternateNames={["Umzugshelden Drolshagen", "Umzugshelden Olpe"]}
+        offers={services.map((service) => service.title)}
+        faqs={faqs}
+        reviews={reviews}
+      />
+      <div className='flex flex-col'>
+        <Hero />
+        <WhyUsSection />
+        <ServicesSection />
+        <ProcessSection />
+        <AboutSection />
+        <RegionSection />
+        <ReviewCarousel initialReviews={reviews} />
+        <section className='bg-white py-20'>
+          <div className='container mx-auto max-w-4xl px-4'>
+            <FAQBlock faqs={faqs} title='Häufige Fragen zu den Umzugshelden' headingLevel={2} renderSchema={false} />
+          </div>
+        </section>
+        <CTASection />
+      </div>
+    </>
   );
 };
 
@@ -81,11 +127,12 @@ const Hero = () => {
           {/* Right: Heading + CTA */}
           <div className='flex flex-col gap-6'>
             <h1 className='font-sans font-bold text-4xl md:text-5xl lg:text-6xl text-primary leading-tight'>
-              Ihr zuverlässiger Umzugsservice im Kreis Olpe &amp; Umgebung!
+              Umzugshelden – Ihr Umzugsunternehmen im Kreis Olpe &amp; Umgebung
             </h1>
             <p className='font-body text-gray-200 text-lg leading-relaxed'>
-              Ob Wohnungsumzug, Firmenumzug oder Umzug innerhalb der Region –
-              wir packen an. Mit erfahrenem Team, modernem Fuhrpark und fairen
+              Die Umzugshelden aus Drolshagen übernehmen Ihren Wohnungsumzug,
+              Firmenumzug, Seniorenumzug oder Ihre Entrümpelung – alles aus
+              einer Hand. Mit erfahrenem Team, modernem Fuhrpark und fairen
               Preisen sind wir Ihr starker Partner im Kreis Olpe.
             </p>
             <p className='font-body text-gray-300'>
@@ -154,6 +201,20 @@ const services = [
     href: "/anstricharbeiten",
   },
   {
+    number: "04",
+    title: "Entrümpelung & Haushaltsauflösung",
+    description:
+      "Keller, Dachboden oder ganze Wohnung – die Umzugshelden räumen besenrein, trennen fachgerecht und entsorgen umweltgerecht.",
+    href: "/entruempelung",
+  },
+  {
+    number: "05",
+    title: "Seniorenumzug",
+    description:
+      "Mit Ruhe und Geduld begleiten wir ältere Menschen beim Umzug – vom Aussortieren über den Transport bis zum Einräumen.",
+    href: "/senior-umzug",
+  },
+  {
     number: "03",
     title: "Möbel Ab- & Aufbau",
     description:
@@ -169,12 +230,12 @@ const ServicesSection = () => {
         <div className='flex justify-end mb-12'>
           <div className='w-full md:w-1/2 text-right'>
             <h2 className='font-sans font-bold text-3xl md:text-4xl text-navy'>
-              Unsere Dienstleistungen
+              Die Leistungen der Umzugshelden
             </h2>
           </div>
         </div>
-        <div className='grid grid-cols-1 md:grid-cols-3 gap-8'>
-          {services.map((s) => (
+        <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8'>
+          {[...services].sort((left, right) => left.number.localeCompare(right.number)).map((s) => (
             <div
               key={s.number}
               className='bg-white rounded-xl p-8 shadow-sm border border-gray-100 flex flex-col gap-3 hover:shadow-md transition-shadow'>
@@ -262,6 +323,129 @@ const AboutSection = () => {
     </section>
   );
 };
+
+/* ─────────────────────────── ABLAUF ─────────────────────────── */
+const steps = [
+  {
+    title: "Kostenlose Anfrage",
+    text: "Sie schildern uns Ihr Vorhaben über das Formular oder telefonisch – unverbindlich und kostenlos.",
+  },
+  {
+    title: "Beratung & Angebot",
+    text: "Wir melden uns bei Ihnen, klären Umfang, Termin und Besonderheiten und erstellen Ihnen ein transparentes Angebot.",
+  },
+  {
+    title: "Durchführung",
+    text: "Am vereinbarten Tag packt das Team der Umzugshelden an: sorgfältig verpacken, sicher transportieren, Möbel aufbauen.",
+  },
+  {
+    title: "Übergabe",
+    text: "Auf Wunsch streichen wir die alte Wohnung, entsorgen Übriggebliebenes und übergeben besenrein.",
+  },
+];
+
+const ProcessSection = () => (
+  <section className='bg-white py-20' id='ablauf'>
+    <div className='container mx-auto px-4'>
+      <h2 className='max-w-3xl font-sans text-3xl font-bold text-navy md:text-4xl'>
+        So läuft Ihr Umzug mit den Umzugshelden
+      </h2>
+      <ol className='mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4'>
+        {steps.map((step, index) => (
+          <li key={step.title} className='rounded-xl border border-gray-100 bg-gray-50 p-6'>
+            <span className='font-sans text-sm font-semibold text-primary'>Schritt {index + 1}</span>
+            <h3 className='mt-2 font-sans text-lg font-semibold text-navy'>{step.title}</h3>
+            <p className='mt-2 font-body text-sm leading-relaxed text-gray-600'>{step.text}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+);
+
+/* ─────────────────────────── EINSATZGEBIET ─────────────────────────── */
+const coreCities = ["Olpe", "Drolshagen", "Attendorn", "Lennestadt", "Wenden", "Finnentrop", "Kirchhundem", "Meinerzhagen", "Siegen", "Kreuztal", "Freudenberg", "Plettenberg"];
+
+const RegionSection = () => (
+  <section className='bg-gray-50 py-20' id='region'>
+    <div className='container mx-auto grid grid-cols-1 gap-12 px-4 lg:grid-cols-2'>
+      <div>
+        <h2 className='font-sans text-3xl font-bold text-navy md:text-4xl'>
+          Die Umzugshelden in Ihrer Region
+        </h2>
+        <p className='mt-4 font-body text-lg leading-relaxed text-gray-600'>
+          Unser Firmensitz liegt in Drolshagen im Kreis Olpe. Von hier aus sind
+          die Umzugshelden im gesamten Kreis Olpe, im Märkischen Kreis und im
+          Siegerland im Einsatz – für Umzüge innerhalb der Region ebenso wie für
+          Umzüge in andere Städte.
+        </p>
+        <address className='mt-6 not-italic font-body text-gray-700'>
+          <strong className='font-sans text-navy'>Umzugshelden</strong>
+          <br />
+          In der Trift 1, 57489 Drolshagen
+          <br />
+          Telefon:{" "}
+          <a href='tel:+4915168567708' className='text-primary hover:underline'>
+            +49 151 68567708
+          </a>
+          <br />
+          E-Mail:{" "}
+          <a href='mailto:info@umzugshelden.io' className='text-primary hover:underline'>
+            info@umzugshelden.io
+          </a>
+        </address>
+      </div>
+      <div>
+        <h3 className='font-sans text-xl font-semibold text-navy'>Umzugshelden vor Ort in</h3>
+        <ul className='mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3'>
+          {coreCities.map((city) => (
+            <li key={city}>
+              <Link
+                href={`/stadt/${slugify(city)}`}
+                className='block rounded-lg border border-gray-200 bg-white px-4 py-3 font-sans text-sm font-medium text-navy hover:border-primary hover:text-primary'>
+                Umzug {city}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  </section>
+);
+
+/* ─────────────────────────── FAQ ─────────────────────────── */
+const faqs: FAQType[] = [
+  {
+    question: "Wer sind die Umzugshelden?",
+    answer:
+      "Die Umzugshelden sind ein regionales Umzugs- und Renovierungsunternehmen mit Sitz in Drolshagen im Kreis Olpe. Inhaber ist Muhammed Ali Güngör.",
+  },
+  {
+    question: "Welche Leistungen bieten die Umzugshelden an?",
+    answer:
+      "Umzüge für Privat- und Geschäftskunden, Seniorenumzüge, Entrümpelungen und Haushaltsauflösungen, Möbelabbau und -aufbau sowie Anstricharbeiten für die Wohnungsübergabe.",
+  },
+  {
+    question: "In welchen Orten sind die Umzugshelden im Einsatz?",
+    answer:
+      "Im gesamten Kreis Olpe – unter anderem in Olpe, Drolshagen, Attendorn, Lennestadt, Wenden, Finnentrop und Kirchhundem – sowie in angrenzenden Städten im Märkischen Kreis und im Siegerland.",
+  },
+  {
+    question: "Was kostet ein Umzug mit den Umzugshelden?",
+    answer:
+      "Der Preis hängt von Umfang, Entfernung, Etagen und Zusatzleistungen ab. Nach Ihrer Anfrage erhalten Sie ein kostenloses und unverbindliches Angebot.",
+  },
+  {
+    question: "Wie erreiche ich die Umzugshelden?",
+    answer:
+      "Über das Anfrageformular auf dieser Seite, telefonisch unter +49 151 68567708 oder per E-Mail an info@umzugshelden.io.",
+  },
+  {
+    question: "Kann ich Umzug, Entrümpelung und Streichen zusammen buchen?",
+    answer:
+      "Ja. Die Umzugshelden übernehmen auf Wunsch alles aus einer Hand: Umzug, Möbelmontage, Entrümpelung der alten Wohnung und Anstricharbeiten für die Übergabe.",
+  },
+];
 
 /* ─────────────────────────── CTA ─────────────────────────── */
 const CTASection = () => {
