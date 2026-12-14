@@ -8,6 +8,13 @@ const API_BASE = "https://api.dataforseo.com/v3";
 const REQUEST_TIMEOUT_MS = 40_000;
 const GOOGLE_HOST = /(^|\.)google\.[a-z.]+$/iu;
 
+export const DATAFORSEO_MISSING_MESSAGE = "DATAFORSEO_LOGIN/DATAFORSEO_PASSWORD fehlen auf diesem Server – er überspringt SEO-Analysen und Rankings.";
+
+/** Hat dieser Server Zugang zu DataForSEO? (Lokal und auf Vercel getrennt gesetzt) */
+export function isDataForSeoConfigured() {
+  return Boolean(process.env.DATAFORSEO_LOGIN?.trim() && process.env.DATAFORSEO_PASSWORD?.trim());
+}
+
 function authorization() {
   const login = process.env.DATAFORSEO_LOGIN?.trim();
   const password = process.env.DATAFORSEO_PASSWORD?.trim();
@@ -36,13 +43,72 @@ type DataForSeoResponse = {
 const RETRYABLE = /internal|temporar|try again|too many|rate limit|HTTP (?:429|5\d\d)/iu;
 const RETRIES = 2;
 
+/**
+ * Höchstens so viele DataForSEO-Anfragen gleichzeitig je Server: Bei zu vielen parallelen
+ * Live-Abfragen stauen sie sich bei DataForSEO und laufen in die Zeitüberschreitung.
+ */
+const MAX_PARALLEL_REQUESTS = 12;
+/** Länger wird nicht auf einen freien Platz gewartet – die Seite kommt dann später erneut dran. */
+const SLOT_WAIT_MS = 25_000;
+let activeRequests = 0;
+const waitingRequests: Array<() => void> = [];
+
+/** Kein Fehler von DataForSEO: Es wurde nichts abgefragt (und nichts berechnet). */
+export class DataForSeoBusyError extends Error {
+  constructor() {
+    super("DataForSEO ausgelastet – die Seite wird später erneut versucht");
+    this.name = "DataForSeoBusyError";
+  }
+}
+
+function acquireSlot() {
+  if (activeRequests < MAX_PARALLEL_REQUESTS) {
+    activeRequests += 1;
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve, reject) => {
+    const grant = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      const index = waitingRequests.indexOf(grant);
+      if (index >= 0) waitingRequests.splice(index, 1);
+      reject(new DataForSeoBusyError());
+    }, SLOT_WAIT_MS);
+    waitingRequests.push(grant);
+  });
+}
+
+/** Platz direkt an die nächste wartende Anfrage weitergeben. */
+function releaseSlot() {
+  const next = waitingRequests.shift();
+  if (next) next();
+  else activeRequests -= 1;
+}
+
 async function postOnce(path: string, task: Record<string, unknown>) {
+  await acquireSlot();
+  try {
+    return await postUnlimited(path, task);
+  } finally {
+    releaseSlot();
+  }
+}
+
+async function postUnlimited(path: string, task: Record<string, unknown>) {
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { authorization: authorization(), "content-type": "application/json" },
     body: JSON.stringify([task]),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     cache: "no-store",
+  }).catch((error: unknown) => {
+    // Lesbare Meldung statt DOMException; der Lauf versucht die Seite später erneut
+    if (error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError")) {
+      throw new Error(`DataForSEO: keine Antwort nach ${Math.round(REQUEST_TIMEOUT_MS / 1_000)} s`);
+    }
+    throw error;
   });
   if (!response.ok) throw new Error(`DataForSEO antwortete mit HTTP ${response.status}.`);
   const json = (await response.json()) as DataForSeoResponse;
@@ -148,6 +214,10 @@ export async function fetchMapsRanking(input: { keyword: string; locationCoordin
     location_coordinate: `${lat},${lng},${input.zoom ?? 12}z`,
     language_code: "de",
     depth: 20,
+  }).catch((error: unknown) => {
+    // Google zeigt für manche Suchen (z. B. „Seniorenumzug <Ort>“) keine Karte – das ist kein Fehler
+    if (error instanceof Error && /No Search Results/iu.test(error.message)) return { items: [] as Array<Record<string, unknown>>, cost: 0 };
+    throw error;
   });
   const results: SeoMapsResult[] = items
     .filter((item) => item.type === "maps_search")

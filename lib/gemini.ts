@@ -1,10 +1,14 @@
 import "server-only";
+import type { GeminiSchema } from "@/lib/geminiSchema";
+import { jsonErrorExcerpt, parseModelJson } from "@/lib/modelJson";
+import { HUMAN_WRITING_REVIEW, HUMAN_WRITING_STYLE } from "@/lib/writingStyle";
 
 type GeminiResponse = {
   candidates?: Array<{
     content?: {
       parts?: Array<{ text?: string }>;
     };
+    finishReason?: string;
   }>;
   promptFeedback?: {
     blockReason?: string;
@@ -31,6 +35,11 @@ function getGeminiConfig() {
   };
 }
 
+function withWritingStyle(systemInstruction: string, publicText?: "write" | "review") {
+  if (!publicText) return systemInstruction;
+  return `${systemInstruction}\n\n${publicText === "review" ? HUMAN_WRITING_REVIEW : HUMAN_WRITING_STYLE}`;
+}
+
 export async function generateGeminiJson(input: {
   systemInstruction: string;
   prompt: string;
@@ -42,6 +51,10 @@ export async function generateGeminiJson(input: {
   timeoutMs?: number;
   maxOutputTokens?: number;
   thinkingBudget?: number;
+  /** Text für Kunden/Besucher: "write" hängt den Schreibstil an, "review" zusätzlich die Stilprüfung. */
+  publicText?: "write" | "review";
+  /** Erzwingt gültiges JSON in genau dieser Form (empfohlen für große, verschachtelte Antworten). */
+  responseSchema?: GeminiSchema;
 }): Promise<unknown> {
   const { apiKey, model } = getGeminiConfig();
   const timeoutMs = Math.max(
@@ -63,7 +76,7 @@ export async function generateGeminiJson(input: {
         },
         body: JSON.stringify({
           systemInstruction: {
-            parts: [{ text: input.systemInstruction }],
+            parts: [{ text: withWritingStyle(input.systemInstruction, input.publicText) }],
           },
           contents: [
             {
@@ -82,6 +95,7 @@ export async function generateGeminiJson(input: {
           generationConfig: {
             temperature: input.temperature,
             responseMimeType: "application/json",
+            ...(input.responseSchema ? { responseSchema: input.responseSchema } : {}),
             ...(input.maxOutputTokens
               ? { maxOutputTokens: input.maxOutputTokens }
               : {}),
@@ -134,9 +148,10 @@ export async function generateGeminiJson(input: {
   }
 
   try {
-    return JSON.parse(content);
+    return parseModelJson(content);
   } catch (error) {
-    console.warn("Gemini returned incomplete or invalid JSON");
+    const truncated = payload.candidates?.[0]?.finishReason === "MAX_TOKENS";
+    console.warn("Gemini returned incomplete or invalid JSON", truncated ? "(Token-Limit erreicht)" : "", JSON.stringify(jsonErrorExcerpt(content, error)));
     throw new GeminiInvalidJsonError({ cause: error });
   }
 }

@@ -11,9 +11,10 @@ import { generateGeminiJson } from "@/lib/gemini";
 import { generationSiteUrl } from "@/lib/generationPagePolicy";
 import { acquireRunLock } from "@/lib/runLock";
 import { findCannibalization, findContentGaps, findImprovements, keywordCovers, type QueryPageRow } from "@/lib/seoAutopilotPlan";
+import { isMoneyPage } from "@/lib/seoIntent";
 import { listSeoPages } from "@/lib/seoCenterPages";
 import { getSeoPerformance } from "@/lib/seoCenterPerformance";
-import { buildSeoSiteSummary, runSeoStep, seoRunReference, serializeSeoRun, startSeoRun, updateSeoPageKeyword } from "@/lib/seoCenterRun";
+import { buildSeoSiteSummary, enqueueSeoApply, runSeoStep, seoRunReference, serializeSeoRun, startSeoRun, updateSeoPageKeyword } from "@/lib/seoCenterRun";
 import { lastDays, querySearchAnalytics } from "@/lib/searchConsole";
 import { cities } from "@/statics/Lists";
 import { CITY_SERVICE_KEYS, type CityServiceKey } from "@/types/city/CityServicePage";
@@ -226,9 +227,9 @@ async function decideContentGaps(gaps: SeoContentGap[], pages: SeoCenterPage[], 
     maxOutputTokens: 4_096,
     thinkingBudget: 0,
     systemInstruction: `Du planst Inhalte für die Umzugshelden (regional im Sauerland/Siegerland: Umzug, Entrümpelung, Anstricharbeiten – kein Malerbetrieb –, Möbelmontage, Seniorenumzug).
-Für jede Suchanfrage (wir bekommen Impressionen, ranken aber schlecht) entscheide:
-- "blog": informationsorientierte Anfrage (Ratgeber, Kosten, Anmeldung, Öffnungszeiten, Tipps), passend zu unseren Leistungen → neuer Ratgeber. keyword = sauberes Hauptkeyword (Deutsch, natürliche Schreibweise), serviceKey, cityName (Ort aus der Anfrage oder ""), titleIdea, searchIntent, supportingKeywords (5–15).
-- "existing": transaktionale Anfrage, die eine bestehende Seite bedienen sollte → existingPath aus pages wählen.
+Alle Suchanfragen haben Kaufabsicht (jemand sucht einen Anbieter im Einsatzgebiet). Wir bekommen Impressionen, stehen aber nicht auf Seite 1. Ziel ist Umsatz: die Anfrage soll auf einer Money Page (Stadt-/Leistungsseite) landen. Entscheide:
+- "existing" (Regelfall): die passendste bestehende Stadt- oder Leistungsseite stärken → existingPath aus pages wählen (bevorzugt /stadt/<ort>/<leistung>, sonst /stadt/<ort> oder die Leistungsseite).
+- "blog": nur, wenn die Anfrage eine Kosten-/Preisfrage ist, die ein Ratgeber mit klarem Weg zur Anfrage besser beantwortet (z. B. „was kostet eine entrümpelung in olpe“). keyword = sauberes Hauptkeyword (Deutsch, natürliche Schreibweise), serviceKey, cityName (Ort aus der Anfrage oder ""), titleIdea, searchIntent, supportingKeywords (5–15).
 - "skip": irrelevant, Markenname einer anderen Firma, unpassende Leistung oder unsinnige Anfrage.
 Höchstens ${maxBlogs} Mal "blog", die mit dem größten Nutzen für Anfragen zuerst.
 Antworte ausschließlich als JSON: {"gaps":[{"query":string,"decision":"blog"|"existing"|"skip","keyword":string,"serviceKey":string,"cityName":string,"titleIdea":string,"searchIntent":string,"supportingKeywords":[string],"existingPath":string,"note":string}]}`,
@@ -244,15 +245,20 @@ Antworte ausschließlich als JSON: {"gaps":[{"query":string,"decision":"blog"|"e
   return {
     gaps: gaps.map((gap) => {
       const decision = parsed.gaps.find((candidate) => candidate.query === gap.query);
-      return decision ? { ...gap, decision: decision.decision, keyword: decision.keyword || undefined, note: decision.note || (decision.existingPath ? `→ ${decision.existingPath}` : undefined) } : gap;
+      if (!decision) return gap;
+      const existingPath = decision.decision === "existing" && known.has(decision.existingPath) ? decision.existingPath : undefined;
+      return { ...gap, decision: decision.decision, keyword: decision.keyword || undefined, existingPath, note: decision.note || (existingPath ? `→ ${existingPath}` : undefined) };
     }),
     blogs,
     existing,
   };
 }
 
-async function runPlanPhase(ownerId: string, run: FirebaseFirestore.DocumentData) {
-  const settings = run.settings as SeoAutopilotSettings;
+type BlogQueueEntry = { keyword: string; serviceKey: CityServiceKey; cityName: string; titleIdea: string; searchIntent: string; supportingKeywords: string[]; query: string };
+type StoredPlan = SeoAutopilotPlan & { blogQueue?: BlogQueueEntry[]; existingGapPaths?: string[] };
+
+/** Search Console auswerten und Plan erstellen (Kannibalisierung, Potenzial, Lücken) – ändert noch nichts. */
+async function buildAutopilotPlan(ownerId: string, settings: SeoAutopilotSettings) {
   const [rows, , pages] = await Promise.all([
     querySearchAnalytics({ ...lastDays(30), dimensions: ["query", "page"], rowLimit: 10_000 }) as Promise<QueryPageRow[]>,
     getSeoPerformance(ownerId, { force: true }),
@@ -271,13 +277,15 @@ async function runPlanPhase(ownerId: string, run: FirebaseFirestore.DocumentData
     existingGapPaths: gapResult.existing,
   };
   const real = cannibalization.filter((group) => group.decision?.real);
-  await seoAutopilotReference(ownerId).update({
-    plan: JSON.parse(JSON.stringify(plan)),
-    phase: "cannibalization",
-    log: FieldValue.arrayUnion(
-      entry("plan", "info", `${rows.length} Search-Console-Zeilen ausgewertet: ${cannibalization.length} Überschneidungen (${real.length} echte Kannibalisierung), ${plan.improve.length} Seiten mit Potenzial, ${gapResult.blogs.length} neue Ratgeber-Themen.`),
-    ),
-  });
+  return {
+    plan: JSON.parse(JSON.stringify(plan)) as StoredPlan,
+    summary: `${rows.length} Search-Console-Zeilen ausgewertet: ${cannibalization.length} Überschneidungen (${real.length} echte Kannibalisierung), ${plan.improve.length} Seiten mit Potenzial, ${gapResult.blogs.length} neue Ratgeber-Themen.`,
+  };
+}
+
+async function runPlanPhase(ownerId: string, run: FirebaseFirestore.DocumentData) {
+  const { plan, summary } = await buildAutopilotPlan(ownerId, run.settings as SeoAutopilotSettings);
+  await seoAutopilotReference(ownerId).update({ plan, phase: "cannibalization", log: FieldValue.arrayUnion(entry("plan", "info", summary)) });
 }
 
 /* ------------------------------------------------------------------ */
@@ -289,7 +297,7 @@ async function runCannibalizationPhase(ownerId: string, run: FirebaseFirestore.D
   const entries: SeoAutopilotLogEntry[] = [];
   let changed = 0;
   for (const group of plan.cannibalization) {
-    if (!group.decision) continue;
+    if (!group.decision || group.decision.appliedAt) continue;
     if (!group.decision.real) {
       entries.push(entry("cannibalization", "info", `„${group.query}“: keine echte Kannibalisierung – ${group.decision.note}`));
       continue;
@@ -315,19 +323,23 @@ async function runCannibalizationPhase(ownerId: string, run: FirebaseFirestore.D
 /* ------------------------------------------------------------------ */
 
 async function startOptimization(ownerId: string, run: FirebaseFirestore.DocumentData) {
-  const plan = run.plan as SeoAutopilotPlan & { existingGapPaths?: string[] };
+  const plan = run.plan as StoredPlan;
   const settings = run.settings as SeoAutopilotSettings;
   const pages = await listSeoPages(ownerId);
+  // Von Hand bereits angestoßene Punkte nicht doppelt bearbeiten
+  const queuedGapPaths = new Set(plan.content.filter((gap) => gap.queuedAt && gap.existingPath).map((gap) => gap.existingPath));
   const byPath = new Map(pages.map((page) => [page.path, page]));
   const ids = [
     // Neu ausgerichtete Seiten und die jeweils primäre Seite des Konflikts
     ...plan.cannibalization.flatMap((group) =>
-      group.decision?.real ? [...group.decision.changes.map((change) => change.pageId), byPath.get(group.decision.primaryPath)?.id ?? ""] : [],
+      group.decision?.real && !group.decision.appliedAt ? [...group.decision.changes.map((change) => change.pageId), byPath.get(group.decision.primaryPath)?.id ?? ""] : [],
     ),
-    ...plan.improve.map((candidate) => candidate.pageId),
-    ...(plan.existingGapPaths ?? []).map((path) => byPath.get(path)?.id ?? ""),
+    ...plan.improve.filter((candidate) => !candidate.queuedAt).map((candidate) => candidate.pageId),
+    ...(plan.existingGapPaths ?? []).filter((path) => !queuedGapPaths.has(path)).map((path) => byPath.get(path)?.id ?? ""),
   ].filter((id) => id && pages.find((page) => page.id === id)?.editable);
-  const queue = [...new Set(ids)].slice(0, settings.maxOptimize);
+  // Money Pages zuerst: Sie bringen direkt Anfragen (stabile Sortierung behält die Plan-Reihenfolge)
+  const byId = new Map(pages.map((page) => [page.id, page]));
+  const queue = [...new Set(ids)].sort((left, right) => Number(isMoneyPage(byId.get(right)!)) - Number(isMoneyPage(byId.get(left)!))).slice(0, settings.maxOptimize);
   if (!queue.length) {
     await seoAutopilotReference(ownerId).update({ phase: "content", log: FieldValue.arrayUnion(entry("optimize", "info", "Keine Seiten zum Optimieren.")) });
     return;
@@ -382,23 +394,29 @@ type SeoAutopilotRunResult = { pageId: string; path: string; status: string; det
 /* Phase 4: Content erstellen (Blog-Pipeline)                           */
 /* ------------------------------------------------------------------ */
 
+function queueBlogFromPlan(ownerId: string, blog: BlogQueueEntry, runId: string) {
+  return queueKeywordBlogWorkflow({
+    ownerId,
+    keyword: blog.keyword,
+    serviceKey: blog.serviceKey,
+    cityName: blog.cityName || "Olpe",
+    titleIdea: blog.titleIdea || blog.keyword,
+    searchIntent: blog.searchIntent || `Informationen zu ${blog.keyword}`,
+    supportingKeywords: blog.supportingKeywords,
+    autopilotRunId: runId,
+  });
+}
+
 async function queueContent(ownerId: string, run: FirebaseFirestore.DocumentData) {
   const settings = run.settings as SeoAutopilotSettings;
-  const plan = run.plan as SeoAutopilotPlan & { blogQueue?: Array<{ keyword: string; serviceKey: CityServiceKey; cityName: string; titleIdea: string; searchIntent: string; supportingKeywords: string[]; query: string }> };
+  const plan = run.plan as StoredPlan;
   const entries: SeoAutopilotLogEntry[] = [];
   let queued = 0;
+  const manual = new Set(plan.content.filter((gap) => gap.queuedAt).map((gap) => gap.query));
   for (const blog of plan.blogQueue ?? []) {
     if (queued >= settings.maxNewArticles) break;
-    const workflowId = await queueKeywordBlogWorkflow({
-      ownerId,
-      keyword: blog.keyword,
-      serviceKey: blog.serviceKey,
-      cityName: blog.cityName || "Olpe",
-      titleIdea: blog.titleIdea || blog.keyword,
-      searchIntent: blog.searchIntent || `Informationen zu ${blog.keyword}`,
-      supportingKeywords: blog.supportingKeywords,
-      autopilotRunId: String(run.runId),
-    });
+    if (manual.has(blog.query)) continue;
+    const workflowId = await queueBlogFromPlan(ownerId, blog, String(run.runId));
     if (workflowId) {
       queued += 1;
       entries.push(entry("content", "info", `Neuer Ratgeber geplant: „${blog.keyword}“ (Suchanfrage „${blog.query}“).`));
@@ -635,7 +653,7 @@ export async function resumeSeoAutopilot(ownerId: string) {
     // Neue Frist für die Blog-Phase; Inhalte sind bereits eingeplant und werden nicht doppelt angelegt
     ...(run.contentStartedAt ? { contentStartedAt: Date.now() } : {}),
     log: FieldValue.arrayUnion(
-      entry(phase, "info", `Autopilot fortgesetzt${workflows.size ? ` – ${workflows.size} fehlgeschlagene Ratgeber werden erneut erstellt` : ""}${ownRun && openPages ? ", offene Seiten werden weiter umgebaut" : ""}.`),
+      entry(phase, "info", `${run.status === "planned" ? "Plan wird komplett umgesetzt" : "Autopilot fortgesetzt"}${workflows.size ? ` – ${workflows.size} fehlgeschlagene Ratgeber werden erneut erstellt` : ""}${ownRun && openPages ? ", offene Seiten werden weiter umgebaut" : ""}.`),
     ),
   });
 }
@@ -649,3 +667,107 @@ export async function restartWeeklyAutopilot(ownerId: string) {
   await startSeoAutopilot(ownerId, data.settings as SeoAutopilotSettings);
   return true;
 }
+
+/* ------------------------------------------------------------------ */
+/* Von Hand anstoßen                                                     */
+/* ------------------------------------------------------------------ */
+
+/** Ratgeber, die von Hand angestoßen wurden, laufen unter dieser Kennung (der SEO-Cron arbeitet sie ab). */
+const manualContentRunId = (ownerId: string) => `manual-${ownerId}`;
+
+/** Nur den Plan erstellen: nichts wird geändert, jeder Punkt lässt sich danach einzeln anstoßen. */
+export async function planSeoAutopilot(ownerId: string, settings: SeoAutopilotSettings) {
+  const reference = seoAutopilotReference(ownerId);
+  if ((await reference.get()).get("status") === "running") throw new Error("Der Autopilot läuft bereits.");
+  const { plan, summary } = await buildAutopilotPlan(ownerId, settings);
+  await reference.set({
+    ownerId,
+    runId: randomUUID(),
+    status: "planned",
+    // "Alles umsetzen" (= fortsetzen) beginnt mit der Kannibalisierung
+    phase: "cannibalization",
+    settings,
+    plan,
+    log: [entry("plan", "info", `Plan erstellt (ohne Änderungen). ${summary}`)],
+    stats: { keywordsChanged: 0, optimized: 0, articlesQueued: 0, articlesPublished: 0 },
+    progress: null,
+    lastError: null,
+    lockedUntil: 0,
+    startedAt: Date.now(),
+    finishedAt: null,
+  });
+}
+
+export type SeoPlanItem = { kind: "cannibal" | "improve" | "gap"; key: string };
+
+/**
+ * Einen Punkt des Plans von Hand umsetzen:
+ * - cannibal: neue Keywords übernehmen und die betroffenen Seiten zur Überarbeitung einreihen,
+ * - improve: Seite überarbeiten,
+ * - gap: neuen Ratgeber anlegen bzw. die passende bestehende Seite stärken.
+ */
+export async function runSeoPlanItem(ownerId: string, item: SeoPlanItem) {
+  const reference = seoAutopilotReference(ownerId);
+  const run = (await reference.get()).data();
+  if (!run?.plan) throw new Error("Es gibt noch keinen Plan.");
+  if (run.status === "running") throw new Error("Der Autopilot läuft gerade – bitte abwarten oder stoppen.");
+  const plan = run.plan as StoredPlan;
+  const pages = await listSeoPages(ownerId);
+  const byPath = new Map(pages.map((page) => [page.path, page]));
+  const now = Date.now();
+  let message: string;
+  /** Wurden Seiten zur Umsetzung eingereiht? (Ratgeber laufen über die Blog-Pipeline) */
+  let queued = true;
+  let logEntries: SeoAutopilotLogEntry[] = [];
+
+  if (item.kind === "cannibal") {
+    const group = plan.cannibalization.find((entry) => entry.query === item.key);
+    if (!group?.decision?.real) throw new Error("Für diese Anfrage gibt es keine Kannibalisierung zum Auflösen.");
+    if (group.decision.appliedAt) throw new Error("Bereits übernommen.");
+    for (const change of group.decision.changes) await updateSeoPageKeyword(ownerId, change.pageId, change.newKeyword, "manual");
+    const ids = [...group.decision.changes.map((change) => change.pageId), byPath.get(group.decision.primaryPath)?.id ?? ""].filter((id) => id && pages.find((page) => page.id === id)?.editable);
+    if (ids.length) await enqueueSeoApply(ownerId, ids, { forceAudit: true });
+    group.decision.appliedAt = now;
+    logEntries = group.decision.changes.map((change) =>
+      entry("cannibalization", "change", `Von Hand: ${change.path} zielt jetzt auf „${change.newKeyword}“ statt „${change.oldKeyword}“.`, { path: change.path, pageId: change.pageId }),
+    );
+    message = `${group.decision.changes.length} Keywords geändert, ${ids.length} Seiten zur Überarbeitung eingereiht.`;
+  } else if (item.kind === "improve") {
+    const candidate = plan.improve.find((entry) => entry.pageId === item.key);
+    if (!candidate) throw new Error("Seite nicht im Plan.");
+    const { added } = await enqueueSeoApply(ownerId, [candidate.pageId], { forceAudit: true });
+    candidate.queuedAt = now;
+    message = added ? `${candidate.path} wird überarbeitet.` : `${candidate.path} ist bereits eingereiht.`;
+  } else {
+    const gap = plan.content.find((entry) => entry.query === item.key);
+    if (!gap) throw new Error("Anfrage nicht im Plan.");
+    const blog = plan.blogQueue?.find((entry) => entry.query === gap.query);
+    if (blog) {
+      const workflowId = await queueBlogFromPlan(ownerId, blog, manualContentRunId(ownerId));
+      if (!workflowId) throw new Error(`„${blog.keyword}“ ist bereits einem Artikel zugeordnet.`);
+      gap.workflowId = workflowId;
+      queued = false;
+      message = `Ratgeber „${blog.keyword}“ wird erstellt und landet danach unter Blog → Vorschläge.`;
+    } else {
+      const page = gap.existingPath ? byPath.get(gap.existingPath) : undefined;
+      if (!page?.editable) throw new Error("Für diese Anfrage gibt es weder einen Ratgeber-Vorschlag noch eine änderbare Seite.");
+      await enqueueSeoApply(ownerId, [page.id], { forceAudit: true });
+      message = `${page.path} wird für „${gap.query}“ überarbeitet.`;
+    }
+    gap.queuedAt = now;
+  }
+
+  await reference.update({
+    plan: JSON.parse(JSON.stringify(plan)),
+    log: FieldValue.arrayUnion(...(logEntries.length ? logEntries : [entry("plan", "change", `Von Hand angestoßen: ${message}`)])),
+  });
+  return { message, queued };
+}
+
+/** Ein Schritt für von Hand angestoßene Ratgeber (vom SEO-Cron); null, wenn keiner offen ist. */
+export async function runManualContentStep(ownerId: string) {
+  const claimed = await claimWorkflow(manualContentRunId(ownerId));
+  if ("remaining" in claimed) return null;
+  return advanceWorkflow(ownerId, claimed);
+}
+

@@ -217,6 +217,7 @@ async function runBlueprint({ reference, campaign, deadlineAt }: StepContext): P
     timeoutMs: remainingApiTime(deadlineAt),
     maxOutputTokens: 8_192,
     thinkingBudget: 0,
+    publicText: "write",
     systemInstruction: `Du bist Senior SEO- und Conversion-Stratege eines deutschen Umzugs- und Dienstleistungsunternehmens.
 Plane eine lokale SEO-Landingpage für das Keyword, die bei Google besser rankt als die analysierten Top-Seiten und Besucher zur Anfrage führt.
 Die Seite wird später für jede Stadt erzeugt. Verwende für den Stadtnamen ausschließlich den Platzhalter {city} – niemals einen echten Ortsnamen.
@@ -286,6 +287,7 @@ async function generateSection(
     timeoutMs: remainingApiTime(deadlineAt),
     maxOutputTokens: 4_096,
     thinkingBudget: 0,
+    publicText: "write",
     systemInstruction: `Du bist Senior SEO- und Conversion-Redakteur für lokale Landingpages.
 Schreibe ausschließlich die eine übergebene Sektion exakt nach dem Briefing. Erfülle Suchintention, Kernpunkte und Keywords natürlich und ohne Keyword-Stuffing.
 Verwende für den Stadtnamen ausschließlich den Platzhalter {city}. Nenne keine anderen Orte.
@@ -385,6 +387,7 @@ async function localizeCity(
     timeoutMs,
     maxOutputTokens: 3_072,
     thinkingBudget: 0,
+    publicText: "write",
     systemInstruction: `Du lokalisierst eine SEO-Landingpage für eine konkrete Stadt, damit jede Stadtseite eigenständigen, nicht duplizierten Inhalt hat.
 Schreibe Hero, Einleitung (120–220 Wörter), einen Abschnitt zum lokalen Bezug (120–220 Wörter), 2 bis 4 lokale FAQ sowie Meta-Titel (max. 60 Zeichen) und Meta-Description (120–155 Zeichen).
 Das Keyword und der Stadtname müssen natürlich in heroTitle, introHeading, metaTitle und metaDescription vorkommen.

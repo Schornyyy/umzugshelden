@@ -99,8 +99,9 @@ export async function generateProjectContent(
       timeoutMs: 50_000,
       maxOutputTokens: 8_192,
       thinkingBudget: 0,
+      publicText: "write",
       systemInstruction: `Du bist Redakteur für die Referenzprojekte eines regionalen Umzugs- und Dienstleistungsunternehmens (Umzugshelden).
-Schreibe aus der Projektbeschreibung des Admins eine überzeugende, gut lesbare Projektseite (Case Study) auf Deutsch.
+Schreibe aus der Projektbeschreibung des Admins eine sachliche, gut lesbare Projektseite (Case Study) auf Deutsch.
 Struktur: Ausgangslage, Herausforderung, Vorgehen (als process mit Schritten), Ergebnis; optional erbrachte Leistungen (checklist) und 3 FAQ.
 Nutze mindestens einen imageText-Abschnitt. Kein cta-Abschnitt – das Kontaktformular wird automatisch ergänzt.
 Verwende ausschließlich Fakten aus briefing. Erfinde keine Zahlen, Preise, Kundennamen, Zitate, Bewertungen oder Garantien. Fehlt eine Angabe, formuliere allgemein.

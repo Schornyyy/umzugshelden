@@ -5,6 +5,7 @@ import type { SeoCenterPage, SeoPageType } from "@/types/seo/SeoCenter";
 import { ArrowDown, ArrowUp, Check, LoaderCircle, Pencil, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { isMoneyPage } from "@/lib/seoIntent";
 
 type SortKey = "path" | "score" | "rank" | "issues" | "clicks" | "impressions";
 
@@ -65,14 +66,15 @@ export default function SeoPagesTable({
   onApply: (pageIds: string[]) => void;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [type, setType] = useState<SeoPageType | "all">("all");
+  // Standard: Money Pages – Seiten, die direkt Anfragen bringen
+  const [type, setType] = useState<SeoPageType | "all" | "money">("money");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortKey>("score");
 
   const rows = useMemo(() => {
     const term = search.trim().toLowerCase();
     return pages
-      .filter((page) => page.inSitemap && (type === "all" || page.pageType === type))
+      .filter((page) => page.inSitemap && (type === "all" || (type === "money" ? isMoneyPage(page) : page.pageType === type)))
       .filter((page) => !term || `${page.path} ${page.keyword}`.toLowerCase().includes(term))
       .sort((left, right) => {
         if (sort === "path") return left.path.localeCompare(right.path, "de");
@@ -101,7 +103,8 @@ export default function SeoPagesTable({
       <div className='flex flex-wrap items-center gap-3'>
         <h2 className='mr-auto text-lg font-semibold text-slate-950'>Seiten ({rows.length})</h2>
         <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder='Pfad oder Keyword suchen' className='rounded-md border border-slate-300 px-3 py-1.5 text-sm' />
-        <select value={type} onChange={(event) => setType(event.target.value as SeoPageType | "all")} className='rounded-md border border-slate-300 px-2 py-1.5 text-sm'>
+        <select value={type} onChange={(event) => setType(event.target.value as SeoPageType | "all" | "money")} className='rounded-md border border-slate-300 px-2 py-1.5 text-sm'>
+          <option value='money'>Money Pages (Kaufabsicht)</option>
           <option value='all'>Alle Typen</option>
           {(Object.keys(SEO_PAGE_TYPE_LABELS) as SeoPageType[]).map((key) => <option key={key} value={key}>{SEO_PAGE_TYPE_LABELS[key]}</option>)}
         </select>

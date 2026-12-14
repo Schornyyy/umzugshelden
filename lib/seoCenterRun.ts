@@ -6,8 +6,10 @@ import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { generateGeminiJson } from "@/lib/gemini";
 import { applySeoMeta, applySeoRewrite } from "@/lib/seoCenterApply";
 import { remainingApiTime } from "@/lib/apiDeadline";
+import { DATAFORSEO_MISSING_MESSAGE, DataForSeoBusyError, isDataForSeoConfigured } from "@/lib/dataForSeo";
 import { auditSeoPage, checkSeoPageRank, getSeoAudit, SEO_AUDIT_COLLECTION } from "@/lib/seoCenterAudit";
 import { listSeoPages, SEO_PAGE_COLLECTION } from "@/lib/seoCenterPages";
+import { isMoneyPage } from "@/lib/seoIntent";
 import { diagnoseMaps, MAPS_DISTANCE_BANDS } from "@/lib/seoMapsDiagnosis";
 import { getOwnMapsProfile } from "@/lib/seoMapsProfile";
 import type { SeoCenterAudit, SeoCenterPage, SeoCenterRun, SeoMapsFactor, SeoRunMode, SeoSiteSummary } from "@/types/seo/SeoCenter";
@@ -19,6 +21,8 @@ export const SEO_ITEMS_PER_STEP = 6;
 /** Reservierte Seiten eines abgebrochenen Workers werden danach neu vergeben. */
 const LEASE_GRACE_MS = 10_000;
 const RANK_CHECK_INTERVAL_MS = 7 * 24 * 60 * 60 * 1_000;
+/** Money Pages bringen Anfragen – ihre Positionen werden häufiger geprüft. */
+const MONEY_RANK_CHECK_INTERVAL_MS = 3 * 24 * 60 * 60 * 1_000;
 const RANK_CHECKS_PER_CALL = 8;
 /** Ältere Analysen werden vor dem Umsetzen erneuert. */
 const AUDIT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -48,8 +52,9 @@ const MAX_ATTEMPTS = 3;
 const PERMANENT_ERROR = /kein Keyword|nicht gefunden|liegt im Code|keine Pagebuilder/iu;
 
 function retryOrFail(item: WorkItem, error: unknown, path: string): StepOutcome {
-  const attempts = (item.attempts ?? 0) + 1;
   const message = errorText(error);
+  // Ausgelastet = nichts abgefragt: zählt nicht als Fehlversuch
+  const attempts = (item.attempts ?? 0) + (error instanceof DataForSeoBusyError ? 0 : 1);
   if (attempts < MAX_ATTEMPTS && !PERMANENT_ERROR.test(message)) {
     return { item: { ...item, path, attempts }, message: `${path}: neuer Versuch (${attempts}/${MAX_ATTEMPTS - 1}) nach „${message.slice(0, 80)}“` };
   }
@@ -80,14 +85,8 @@ export function serializeSeoRun(data: FirebaseFirestore.DocumentData): SeoCenter
   };
 }
 
-export async function startSeoRun(
-  ownerId: string,
-  pageIds: string[],
-  mode: SeoRunMode = "audit",
-  options: { forceAudit?: boolean; autopilotRunId?: string } = {},
-) {
-  const now = Date.now();
-  await seoRunReference(ownerId).set({
+function newRunDocument(ownerId: string, pageIds: string[], mode: SeoRunMode, options: { forceAudit?: boolean; autopilotRunId?: string }) {
+  return {
     ownerId,
     mode,
     // Umsetzung: jede Seite zuerst neu analysieren, auch wenn schon etwas umgesetzt wurde
@@ -100,8 +99,41 @@ export async function startSeoRun(
     stats: { audited: 0, applied: 0, skipped: 0, failed: 0 },
     results: [],
     lastError: null,
-    startedAt: now,
+    startedAt: Date.now(),
     finishedAt: null,
+  };
+}
+
+export async function startSeoRun(
+  ownerId: string,
+  pageIds: string[],
+  mode: SeoRunMode = "audit",
+  options: { forceAudit?: boolean; autopilotRunId?: string } = {},
+) {
+  await seoRunReference(ownerId).set(newRunDocument(ownerId, pageIds, mode, options));
+}
+
+/**
+ * Seiten zur Umsetzung einreihen: Läuft schon eine manuelle Umsetzung, werden sie hinten
+ * angehängt (bereits wartende Seiten nicht doppelt), sonst startet ein neuer Lauf.
+ * Analyse-Läufe und Läufe des Autopiloten werden nicht überschrieben.
+ */
+export async function enqueueSeoApply(ownerId: string, pageIds: string[], options: { forceAudit?: boolean } = {}) {
+  const reference = seoRunReference(ownerId);
+  return getAdminDatabase().runTransaction(async (transaction) => {
+    const data = (await transaction.get(reference)).data();
+    if (data?.status !== "running") {
+      transaction.set(reference, newRunDocument(ownerId, pageIds, "apply", options));
+      return { started: true, added: pageIds.length };
+    }
+    if (data.mode !== "apply" || data.autopilotRunId) {
+      throw new Error(data.autopilotRunId ? "Der Autopilot baut gerade Seiten um – bitte abwarten oder stoppen." : "Gerade läuft eine Analyse – bitte abwarten oder pausieren.");
+    }
+    const queue = (data.queue ?? []) as string[];
+    const waiting = new Set([...queue.slice(Number(data.cursor || 0)), ...Object.values((data.progress ?? {}) as Record<string, WorkItem>).map((item) => item.pageId)]);
+    const added = [...new Set(pageIds)].filter((id) => !waiting.has(id));
+    if (added.length) transaction.update(reference, { queue: [...queue, ...added] });
+    return { started: false, added: added.length };
   });
 }
 
@@ -155,7 +187,7 @@ async function auditItem(ownerId: string, item: WorkItem, deadlineAt: number): P
     const audit = await auditSeoPage(ownerId, item.pageId, deadlineAt);
     return { result: { pageId: item.pageId, path: audit.path, status: "audited", score: audit.report.score, rank: audit.ownRank, finishedAt: Date.now() } };
   } catch (error) {
-    console.error("SEO audit failed", item.pageId, error);
+    if (!(error instanceof DataForSeoBusyError)) console.error("SEO audit failed", item.pageId, error);
     return retryOrFail(item, error, item.path);
   }
 }
@@ -219,7 +251,7 @@ async function applyItem(ownerId: string, current: WorkItem, deadlineAt: number,
       detail: `${item.actions.join(" · ")} → Score ${item.scoreBefore ?? "–"} → ${check.report.score}`,
     });
   } catch (error) {
-    console.error("SEO apply failed", item.pageId, error);
+    if (!(error instanceof DataForSeoBusyError)) console.error("SEO apply failed", item.pageId, error);
     return retryOrFail(item, error, item.path);
   }
 }
@@ -230,6 +262,10 @@ async function applyItem(ownerId: string, current: WorkItem, deadlineAt: number,
  * `idle` = gerade nichts frei (andere Worker arbeiten), kurz warten und erneut versuchen.
  */
 export async function runSeoStep(ownerId: string, deadlineAt: number) {
+  // Ohne DataForSEO würde jede Seite sofort scheitern und die Warteschlange verbrauchen –
+  // der Lauf bleibt unangetastet für einen Server mit Zugang (z. B. lokal oder nach dem Eintragen in Vercel)
+  // idle: Autopilot-Worker warten statt in einer schnellen Schleife erneut zu fragen
+  if (!isDataForSeoConfigured()) return { pending: false, idle: true, message: DATAFORSEO_MISSING_MESSAGE };
   const reference = seoRunReference(ownerId);
   const claim = await claimWork(reference, deadlineAt);
   if (claim.status !== "running") {
@@ -272,12 +308,17 @@ export async function runSeoStep(ownerId: string, deadlineAt: number) {
   };
 }
 
-/** Wöchentliches Rank-Tracking: prüft die Seiten mit der ältesten Positionsprüfung. */
-export async function runRankTracking(ownerId: string, deadlineAt: number) {
+/** Rank-Tracking: Money Pages alle 3 Tage, übrige Seiten wöchentlich – älteste Prüfung zuerst. */
+export async function runRankTracking(ownerId: string, deadlineAt: number, options: { moneyOnly?: boolean; ignoreInterval?: boolean } = {}) {
+  if (!isDataForSeoConfigured()) return { checked: 0, message: DATAFORSEO_MISSING_MESSAGE };
   const pages = (await listSeoPages(ownerId))
-    .filter((page) => page.inSitemap && page.keyword && Date.now() - (page.rankCheckedAt ?? 0) > RANK_CHECK_INTERVAL_MS)
-    .sort((left, right) => (left.rankCheckedAt ?? 0) - (right.rankCheckedAt ?? 0))
-    .slice(0, RANK_CHECKS_PER_CALL);
+    .map((page) => ({ page, money: isMoneyPage(page) }))
+    .filter(({ page, money }) => page.inSitemap && page.keyword && (money || !options.moneyOnly))
+    .filter(({ page, money }) => options.ignoreInterval || Date.now() - (page.rankCheckedAt ?? 0) > (money ? MONEY_RANK_CHECK_INTERVAL_MS : RANK_CHECK_INTERVAL_MS))
+    // Money Pages zuerst, dann die am längsten nicht geprüften
+    .sort((left, right) => Number(right.money) - Number(left.money) || (left.page.rankCheckedAt ?? 0) - (right.page.rankCheckedAt ?? 0))
+    .slice(0, RANK_CHECKS_PER_CALL)
+    .map(({ page }) => page);
   let checked = 0;
   for (const page of pages) {
     if (deadlineAt - Date.now() < 10_000) break;

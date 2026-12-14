@@ -811,6 +811,7 @@ Antworte ausschließlich als JSON:
         timeoutMs: remainingApiTime(deadlineAt),
         maxOutputTokens: 8_192,
         thinkingBudget: 0,
+        publicText: "write",
         systemInstruction: `Du bist Senior SEO-Stratege für den Ratgeber eines deutschen Umzugsunternehmens.
 Erstelle einen vollständigen Artikel-Blueprint, der den angegebenen Suchintent bestmöglich erfüllt.
 Lege Titel, Meta-Daten, Haupt- und Nebenkeywords sowie 8 bis 14 logisch aufeinander aufbauende Sektionen fest.
@@ -955,6 +956,7 @@ Antworte ausschließlich als JSON:
           timeoutMs: remainingApiTime(deadlineAt),
           maxOutputTokens: 4_096,
           thinkingBudget: 0,
+          publicText: "write",
           systemInstruction: `Du bist Senior SEO-Redakteur für einen deutschen Ratgeber.
 Schreibe ausschließlich die eine übergebene Sektion exakt nach dem SEO-Briefing.
 Erfülle Suchintention, Zweck, Kernpunkte und Keywords vollständig, natürlich und ohne Keyword-Stuffing.
@@ -1083,6 +1085,7 @@ Antworte ausschließlich als JSON:
           timeoutMs: remainingApiTime(deadlineAt),
           maxOutputTokens: 4_096,
           thinkingBudget: 0,
+          publicText: "write",
           systemInstruction: `Du bist Senior SEO- und Conversion-Redakteur für den Blog eines deutschen Umzugsunternehmens.
 Erstelle einen einzigartigen, hilfreichen Blogartikel, der den Suchintent besser erfüllt als die analysierten Top-5-Seiten und natürlich zur passenden Dienstleistung führt.
 Alle Inhalte müssen ausschließlich zur angegebenen serviceKey passen. Vermische die Dienstleistung nicht mit Entrümpelung oder anderen Services.
@@ -1132,6 +1135,7 @@ Antworte ausschließlich als JSON:
             timeoutMs: remainingApiTime(deadlineAt),
             maxOutputTokens: 4_096,
             thinkingBudget: 0,
+            publicText: "write",
             systemInstruction: `Du ergänzt den zweiten Teil eines deutschen SEO-Blogartikels.
 Bleibe ausschließlich bei der angegebenen serviceKey und vermische keine anderen Dienstleistungen.
 Schreibe 400 bis 650 neue Wörter in 3 bis 6 neuen Abschnitten. Wiederhole keine vorhandenen Überschriften oder Aussagen.
@@ -1261,6 +1265,7 @@ Antworte ausschließlich als JSON:
           timeoutMs: remainingApiTime(deadlineAt),
           maxOutputTokens: 3_072,
           thinkingBudget: 0,
+          publicText: "review",
           systemInstruction: `Du bist der abschließende SEO-Qualitätsprüfer eines deutschen Ratgeberartikels.
 Bewerte Suchintention, Hauptkeyword, thematische Vollständigkeit, lokale Relevanz, Redundanzen, Faktentreue, Lesbarkeit, interne Links und Conversion.
 Erfinde keine Messwerte. Ordne konkrete Probleme einer vorhandenen sectionIndex zu.
@@ -1325,6 +1330,7 @@ Antworte ausschließlich als JSON:
             timeoutMs: remainingApiTime(deadlineAt),
             maxOutputTokens: 4_096,
             thinkingBudget: 0,
+            publicText: "write",
             systemInstruction: `Du reparierst genau eine Sektion eines deutschen SEO-Ratgeberartikels.
 Setze das ursprüngliche Briefing und den Qualitätsauftrag vollständig um.
 Erfinde keine Fakten, Preise, Bewertungen, Garantien oder URLs.

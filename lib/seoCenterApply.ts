@@ -127,6 +127,7 @@ export async function applySeoRewrite(ownerId: string, auditId: string, timeoutM
     timeoutMs,
     maxOutputTokens: 12_288,
     thinkingBudget: 0,
+    publicText: "write",
     systemInstruction: `Du bist SEO-Redakteur und baust eine bestehende Pagebuilder-Seite eines regionalen Umzugs- und Dienstleistungsunternehmens (Umzugshelden, Olpe) so um, dass sie für das Keyword besser ist als die Top 5 bei Google.
 Grundlage ist die Wettbewerbsanalyse (analysis) mit Block-Plan, Konkurrenz-Stärken, fehlenden Themen und Termen.
 
@@ -190,6 +191,15 @@ Antworte ausschließlich als JSON:
   await markApplied(audit, ["content", "faq"], { contentAppliedAt: summary.appliedAt, rewrite: JSON.parse(JSON.stringify(summary)) });
   revalidateSafely(page.path);
   return summary;
+}
+
+/** Backups von Umbauten seit `since` (Analyse-Id, Seite, Zeitpunkt) – egal ob manuell, Autopilot oder Automatik. */
+export async function listRewriteBackupsSince(ownerId: string, since: number) {
+  // nur nach createdAt filtern (Einzelfeld-Index), Owner im Code prüfen
+  const snapshot = await getAdminDatabase().collection(REWRITE_BACKUP_COLLECTION).where("createdAt", ">=", since).select("ownerId", "pageId", "createdAt").get();
+  return snapshot.docs
+    .filter((document) => document.get("ownerId") === ownerId)
+    .map((document) => ({ auditId: document.id, pageId: String(document.get("pageId")), createdAt: Number(document.get("createdAt")) }));
 }
 
 /** Stellt die Seite auf den Stand vor der KI-Neustrukturierung zurück. */

@@ -307,3 +307,35 @@ export interface SeoSiteSummary {
   aiSummary: string;
   priorities: string[];
 }
+
+/** Eine Suchanfrage aus der Search Console mit Vergleich zum Vorzeitraum. */
+export interface SeoKeywordRow {
+  query: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number | null;
+  previousClicks: number;
+  previousImpressions: number;
+  previousPosition: number | null;
+  /** Seite mit den meisten Impressionen für diese Anfrage. */
+  path: string | null;
+  /** Anzahl eigener Seiten mit Impressionen (≥ 2 = mögliche Kannibalisierung). */
+  pageCount: number;
+  /** SEO-Center-Seite, deren Ziel-Keyword die Anfrage abdeckt. */
+  targetPageId: string | null;
+  brand: boolean;
+  /** money = direkte Kaufabsicht, info = Informationssuche, brand = Markensuche. */
+  intent: "money" | "info" | "brand";
+  /** Nennt einen Ort aus dem Einsatzgebiet (oder „in der Nähe“). */
+  local: boolean;
+}
+
+export interface SeoKeywordReport {
+  generatedAt: number;
+  startDate: string;
+  endDate: string;
+  days: number;
+  version: number;
+  rows: SeoKeywordRow[];
+}

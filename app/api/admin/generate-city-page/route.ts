@@ -175,6 +175,7 @@ async function generateCopy(input: {
   const parsed = await generateGeminiJson({
     temperature: 0.35,
     timeoutMs: remainingApiTime(input.deadlineAt),
+    publicText: "write",
     systemInstruction: `Du bist Senior SEO-Stratege und Conversion-Copywriter für ein deutsches Umzugsunternehmen.
 Erstelle eine vollständige Stadt-Landingpage, die organische Sichtbarkeit und qualifizierte Anfragen maximiert.
 

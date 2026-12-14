@@ -6,7 +6,8 @@ import { remainingApiTime } from "@/lib/apiDeadline";
 import { serviceGenerationRules } from "@/lib/cityServiceContentPolicy";
 import { fetchMapsRanking, fetchOrganicSerp, isDirectoryDomain, ownDomain, resolveGoogleRedirect } from "@/lib/dataForSeo";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
-import { generateGeminiJson } from "@/lib/gemini";
+import { GeminiInvalidJsonError, generateGeminiJson } from "@/lib/gemini";
+import { geminiSchema } from "@/lib/geminiSchema";
 import { SEO_PAGE_COLLECTION } from "@/lib/seoCenterPages";
 import { seoLengthField, truncateAtWord } from "@/lib/seoGeneratedContent";
 import { diagnoseMaps, mapsKeywordFor } from "@/lib/seoMapsDiagnosis";
@@ -36,8 +37,25 @@ const EXCERPT_CHARS = 900;
 /** Zu lange KI-Texte werden am Wortende gekürzt statt die ganze Analyse zu verwerfen. */
 const text = (min: number, max: number) =>
   z.string().trim().min(min).transform((value) => truncateAtWord(value.replace(/\*\*/gu, ""), max));
-const list = <T extends z.ZodTypeAny>(item: T, max: number) => z.array(item).transform((items) => items.slice(0, max));
+/** Liste aus der KI-Antwort: unbrauchbare Einträge fallen weg, statt die ganze Analyse zu verwerfen. */
+const list = <T extends z.ZodTypeAny>(item: T, max: number) =>
+  z
+    .array(z.unknown())
+    .catch([])
+    .transform((items) =>
+      items
+        .flatMap((entry) => {
+          const result = item.safeParse(entry);
+          return result.success ? [result.data as z.output<T>] : [];
+        })
+        .slice(0, max),
+    );
+/** Optionaler Text: fehlt er (oder ist null/leer), wird er später aus einem anderen Feld ergänzt. */
+const optionalText = (max: number) => z.string().trim().nullish().transform((value) => (value ? truncateAtWord(value.replace(/\*\*/gu, ""), max) : undefined));
 const subScore = z.number().min(0).max(100).transform(Math.round);
+
+/** Zweiter KI-Versuch nur, wenn danach noch genug Zeit für eine vollständige Antwort bleibt. */
+const REPORT_RETRY_MIN_MS = 30_000;
 
 const SUB_SCORE_KEYS = ["content", "relevance", "technical", "local", "conversion"] as const;
 
@@ -52,7 +70,7 @@ function fillSubScores(value: unknown) {
   return { ...report, subScores };
 }
 
-const reportSchema = z.preprocess(fillSubScores, z.object({
+export const seoAuditReportSchema = z.preprocess(fillSubScores, z.object({
   score: subScore,
   subScores: z.object({ content: subScore, relevance: subScore, technical: subScore, local: subScore, conversion: subScore }),
   summary: text(20, 1_500),
@@ -67,33 +85,71 @@ const reportSchema = z.preprocess(fillSubScores, z.object({
     15,
   ),
   optimizationPlan: list(
-    z.object({
-      action: z.enum(["behalten", "überarbeiten", "entfernen", "neu"]),
-      blockId: z.string().trim().max(120).nullable(),
-      target: text(3, 200),
-      reason: text(5, 400),
-    }),
+    z
+      .object({
+        action: z.enum(["behalten", "überarbeiten", "entfernen", "neu"]),
+        blockId: z.string().trim().max(120).nullish().transform((value) => value ?? null),
+        target: optionalText(200),
+        reason: text(5, 400),
+      })
+      .transform(({ target, ...entry }) => ({ ...entry, target: target ?? truncateAtWord(entry.reason, 200) })),
     20,
   ),
   issues: list(
-    z.object({
-      priority: z.enum(["hoch", "mittel", "niedrig"]),
-      area: text(2, 60),
-      finding: text(5, 600),
-      action: text(5, 800),
-      fix: z.enum(["meta", "content", "faq", "manual"]),
-    }),
+    z
+      .object({
+        priority: z.enum(["hoch", "mittel", "niedrig"]).catch("mittel"),
+        area: text(2, 60).catch("Allgemein"),
+        finding: text(5, 600),
+        action: optionalText(800),
+        // ohne Angabe: von Hand prüfen statt automatisch umsetzen
+        fix: z.enum(["meta", "content", "faq", "manual"]).catch("manual"),
+      })
+      .transform(({ action, ...issue }) => ({ ...issue, action: action ?? issue.finding })),
     14,
   ),
   recommendedTitle: seoLengthField(25, 60),
   recommendedMetaDescription: seoLengthField(110, 158),
   recommendedH1: text(5, 120),
-  contentGaps: list(z.object({ heading: text(3, 150), brief: text(10, 600) }), 6),
+  contentGaps: list(
+    z.object({ heading: text(3, 150), brief: optionalText(600) }).transform(({ brief, ...gap }) => ({ ...gap, brief: brief ?? gap.heading })),
+    6,
+  ),
   faqSuggestions: list(z.object({ question: text(5, 250), answer: text(10, 800) }), 6),
   localSeo: list(text(5, 400), 6),
 }));
 
 const REPORT_JSON_FORMAT = `{"score":number,"subScores":{"content":number,"relevance":number,"technical":number,"local":number,"conversion":number},"summary":string,"searchIntent":string,"competitorInsights":[{"domain":string,"rank":number|null,"strengths":[string]}],"ourStrengths":[string],"topicCoverage":[{"topic":string,"competitors":number,"covered":boolean,"note":string}],"optimizationPlan":[{"action":"behalten"|"überarbeiten"|"entfernen"|"neu","blockId":string|null,"target":string,"reason":string}],"issues":[{"priority":"hoch"|"mittel"|"niedrig","area":string,"finding":string,"action":string,"fix":"meta"|"content"|"faq"|"manual"}],"recommendedTitle":string,"recommendedMetaDescription":string,"recommendedH1":string,"contentGaps":[{"heading":string,"brief":string}],"faqSuggestions":[{"question":string,"answer":string}],"localSeo":[string]}`;
+
+const g = geminiSchema;
+/** Gleiche Form wie REPORT_JSON_FORMAT – als Vorgabe an Gemini, damit die Antwort immer gültiges JSON ist. */
+export const REPORT_RESPONSE_SCHEMA = g.object({
+  score: g.integer(),
+  subScores: g.object({ content: g.integer(), relevance: g.integer(), technical: g.integer(), local: g.integer(), conversion: g.integer() }),
+  summary: g.string(),
+  searchIntent: g.string(),
+  competitorInsights: g.array(g.object({ domain: g.string(), rank: g.nullable(g.integer()), strengths: g.array(g.string()) })),
+  ourStrengths: g.array(g.string()),
+  topicCoverage: g.array(g.object({ topic: g.string(), competitors: g.integer(), covered: g.boolean(), note: g.string() })),
+  optimizationPlan: g.array(
+    g.object({ action: g.enum(["behalten", "überarbeiten", "entfernen", "neu"]), blockId: g.nullable(g.string()), target: g.string(), reason: g.string() }),
+  ),
+  issues: g.array(
+    g.object({
+      priority: g.enum(["hoch", "mittel", "niedrig"]),
+      area: g.string(),
+      finding: g.string(),
+      action: g.string(),
+      fix: g.enum(["meta", "content", "faq", "manual"]),
+    }),
+  ),
+  recommendedTitle: g.string(),
+  recommendedMetaDescription: g.string(),
+  recommendedH1: g.string(),
+  contentGaps: g.array(g.object({ heading: g.string(), brief: g.string() })),
+  faqSuggestions: g.array(g.object({ question: g.string(), answer: g.string() })),
+  localSeo: g.array(g.string()),
+});
 
 function withTimeout<T>(promise: Promise<T>, ms: number) {
   return Promise.race([
@@ -268,11 +324,13 @@ export async function auditSeoPage(ownerId: string, pageId: string, deadlineAt: 
       : null;
 
   const serviceKey = page.pageType === "stadt-service" ? serviceKeyOf(page.path) : undefined;
-  const response = await generateGeminiJson({
+  const requestReport = () => generateGeminiJson({
     temperature: 0.2,
     timeoutMs: Math.max(15_000, Math.min(remainingApiTime(deadlineAt) - 3_000, 55_000)),
     maxOutputTokens: 8_192,
     thinkingBudget: 0,
+    publicText: "write",
+    responseSchema: REPORT_RESPONSE_SCHEMA,
     systemInstruction: `Du bist Senior-SEO-Berater (Arbeitsweise wie SISTRIX Optimizer + Content-Assistent) für Local SEO eines regionalen Umzugs- und Dienstleistungsunternehmens (Umzugshelden, Sitz Olpe).
 Ziel: Unsere Seite soll für das Keyword aus Sicht des Ortes besser sein als die Top 5.
 
@@ -315,7 +373,13 @@ ${REPORT_JSON_FORMAT}`,
         : undefined,
     }),
   });
-  const parsed = reportSchema.parse(response);
+  // Unlesbares JSON: nur die KI-Antwort neu anfordern (SERP- und Maps-Daten sind schon bezahlt), wenn die Zeit reicht
+  const response = await requestReport().catch((error: unknown) => {
+    if (!(error instanceof GeminiInvalidJsonError) || remainingApiTime(deadlineAt) < REPORT_RETRY_MIN_MS) throw error;
+    console.warn("SEO audit: Gemini-Antwort unlesbar, zweiter Versuch", page.path);
+    return requestReport();
+  });
+  const parsed = seoAuditReportSchema.parse(response);
   const knownBlocks = new Set(outline?.map((block) => block.id) ?? []);
   const report: SeoAiReport = {
     ...parsed,

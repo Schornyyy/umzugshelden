@@ -50,6 +50,7 @@ export async function generateBlogLeadCta(blogId: string) {
     timeoutMs: 30_000,
     maxOutputTokens: 1_024,
     thinkingBudget: 0,
+    publicText: "write",
     systemInstruction: `Du schreibst Call-to-Actions für einen Ratgeber-Artikel der Umzugshelden (regionales Unternehmen aus dem Sauerland: Umzüge, Entrümpelung, Anstricharbeiten, Möbelmontage, Seniorenumzüge).
 Ziel: Leser des Artikels sollen ein unverbindliches Angebot anfragen (Rückruf mit Name und Telefonnummer).
 Die Texte müssen direkt an das Problem des Artikels anknüpfen (z. B. Artikel über Sperrmüll → „Sperrmüll loswerden, ohne selbst zu schleppen?“) und zur passenden Leistung führen.

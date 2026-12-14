@@ -39,6 +39,8 @@ export interface SeoCannibalGroup {
     primaryPath: string;
     note: string;
     changes: Array<{ pageId: string; path: string; oldKeyword: string; newKeyword: string; reason: string }>;
+    /** Von Hand übernommen (Keywords geändert, Seiten zur Überarbeitung eingereiht). */
+    appliedAt?: number;
   };
 }
 
@@ -49,6 +51,8 @@ export interface SeoImproveCandidate {
   reason: string;
   position: number | null;
   impressions: number;
+  /** Von Hand zur Überarbeitung eingereiht. */
+  queuedAt?: number;
 }
 
 export interface SeoContentGap {
@@ -58,7 +62,11 @@ export interface SeoContentGap {
   decision?: "blog" | "existing" | "skip";
   keyword?: string;
   note?: string;
+  /** Bestehende Seite, die die Anfrage abdecken soll (decision "existing"). */
+  existingPath?: string;
   workflowId?: string | null;
+  /** Von Hand angestoßen (Ratgeber angelegt bzw. Seite eingereiht). */
+  queuedAt?: number;
 }
 
 export interface SeoAutopilotPlan {
@@ -69,7 +77,8 @@ export interface SeoAutopilotPlan {
 
 export interface SeoAutopilotRun {
   runId: string;
-  status: "running" | "stopped" | "completed" | "failed";
+  /** "planned" = nur Plan erstellt; Punkte werden einzeln oder gesammelt angestoßen. */
+  status: "planned" | "running" | "stopped" | "completed" | "failed";
   phase: SeoAutopilotPhase;
   settings: SeoAutopilotSettings;
   plan: SeoAutopilotPlan | null;
@@ -84,7 +93,8 @@ export interface SeoAutopilotRun {
 
 export const DEFAULT_AUTOPILOT_SETTINGS: SeoAutopilotSettings = {
   maxOptimize: 40,
-  maxNewArticles: 5,
+  // Fokus auf Money Pages: wenige Ratgeber, die Optimierung der Leistungsseiten hat Vorrang
+  maxNewArticles: 2,
   autoPublish: true,
   weekly: false,
 };

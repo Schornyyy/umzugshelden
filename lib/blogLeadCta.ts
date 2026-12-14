@@ -57,7 +57,7 @@ export function defaultBlogLeadTexts(serviceKey: CityServiceKey, cityName: strin
   const city = cityName ? ` in ${cityName}` : "";
   const texts: Record<CityServiceKey, BlogLeadCtaTexts> = {
     umzugsservice: {
-      headlines: [`Umzug${city} geplant? Wir übernehmen das für Sie.`, "Lieber stressfrei umziehen? Holen Sie sich Ihr Angebot.", `Ihr Umzug${city} – persönlich geplant, sauber erledigt.`],
+      headlines: [`Umzug${city} geplant? Wir übernehmen das für Sie.`, "Umzug in Planung? Wir erstellen Ihnen ein unverbindliches Angebot.", `Ihr Umzug${city} – persönlich geplant, sauber erledigt.`],
       popupTitle: `Angebot für Ihren Umzug${city}`,
       popupText: "Nennen Sie uns Name und Telefonnummer – wir rufen zurück, klären die Details und erstellen Ihr unverbindliches Angebot.",
       buttonLabel: "Umzugsangebot erhalten",

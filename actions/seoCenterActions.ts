@@ -3,24 +3,31 @@
 import { z } from "zod";
 import { authorizeAdminIdToken } from "@/lib/adminApiAuth";
 import { applySeoMeta, applySeoRewrite, undoSeoRewrite } from "@/lib/seoCenterApply";
-import { auditSeoPage, getSeoAudit } from "@/lib/seoCenterAudit";
+import { auditSeoPage, checkSeoPageRank, getSeoAudit } from "@/lib/seoCenterAudit";
 import { listSeoPages, SEO_PAGE_COLLECTION, syncSeoPagesFromSitemap } from "@/lib/seoCenterPages";
 import { getSeoPagePerformance, getSeoPerformance } from "@/lib/seoCenterPerformance";
-import { resumeSeoAutopilot, seoAutopilotReference, serializeSeoAutopilot, startSeoAutopilot, stopSeoAutopilot } from "@/lib/seoAutopilot";
+import { planSeoAutopilot, resumeSeoAutopilot, runSeoPlanItem, seoAutopilotReference, serializeSeoAutopilot, startSeoAutopilot, stopSeoAutopilot } from "@/lib/seoAutopilot";
 import type { SeoAutopilotRun } from "@/types/seo/SeoAutopilot";
 import {
   buildSeoSiteSummary,
   readSeoSiteSummary,
   serializeSeoRun,
   seoRunReference,
+  enqueueSeoApply,
   startSeoRun,
   updateSeoPageKeyword,
 } from "@/lib/seoCenterRun";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
+import { getSeoKeywordReport } from "@/lib/seoCenterKeywords";
+import { isMoneyPage } from "@/lib/seoIntent";
+import { checkSeoMoneyRanks, improveSeoMoneyPage, previewSeoMoneyCandidates, readSeoMoneyLoop, runSeoMoneyLoop, saveSeoMoneyLoopSettings, updateSeoMoneyChange } from "@/lib/seoMoneyLoop";
+import type { MoneyCandidate } from "@/lib/seoMoneyLoopPlan";
+import type { SeoMoneyLoopState } from "@/types/seo/SeoMoneyLoop";
 import type {
   SeoCenterAudit,
   SeoCenterPage,
   SeoCenterRun,
+  SeoKeywordReport,
   SeoPerformance,
   SeoSiteSummary,
 } from "@/types/seo/SeoCenter";
@@ -92,7 +99,8 @@ export async function startSeoAnalysis(input: z.infer<typeof startSchema>): Prom
     );
     if (!pages.length) throw new Error("Keine passenden Seiten gefunden.");
     await assertNoActiveRun(parsed.ownerId);
-    await startSeoRun(parsed.ownerId, pages.map((page) => page.id));
+    // Money Pages zuerst analysieren
+    await startSeoRun(parsed.ownerId, [...pages].sort((left, right) => Number(isMoneyPage(right)) - Number(isMoneyPage(left))).map((page) => page.id));
     return pages.length;
   });
 }
@@ -107,9 +115,10 @@ export async function startSeoApply(input: z.infer<typeof applyRunSchema>): Prom
     const wanted = new Set(parsed.pageIds);
     const pages = (await listSeoPages(parsed.ownerId)).filter((page) => wanted.has(page.id) && page.inSitemap && page.keyword && page.editable);
     if (!pages.length) throw new Error("Keine automatisch änderbaren Seiten ausgewählt.");
-    await assertNoActiveRun(parsed.ownerId);
-    await startSeoRun(parsed.ownerId, pages.map((page) => page.id), "apply");
-    return pages.length;
+    if ((await seoAutopilotReference(parsed.ownerId).get()).get("status") === "running") throw new Error("Der Autopilot läuft – bitte erst stoppen.");
+    // Läuft schon eine Umsetzung, werden die Seiten hinten angehängt
+    const { added } = await enqueueSeoApply(parsed.ownerId, [...pages].sort((left, right) => Number(isMoneyPage(right)) - Number(isMoneyPage(left))).map((page) => page.id));
+    return added;
   });
 }
 
@@ -119,6 +128,12 @@ const performanceSchema = authSchema.extend({ force: z.boolean().optional() });
 export async function getSeoPerformanceAction(input: z.infer<typeof performanceSchema>): Promise<ActionResult<SeoPerformance>> {
   return guarded(input, performanceSchema, "Performance konnte nicht geladen werden.", (parsed: z.infer<typeof performanceSchema>) =>
     getSeoPerformance(parsed.ownerId, { force: parsed.force }),
+  );
+}
+
+export async function getSeoKeywordsAction(input: z.infer<typeof performanceSchema>): Promise<ActionResult<SeoKeywordReport>> {
+  return guarded(input, performanceSchema, "Keywords konnten nicht geladen werden.", (parsed: z.infer<typeof performanceSchema>) =>
+    getSeoKeywordReport(parsed.ownerId, { force: parsed.force }),
   );
 }
 
@@ -167,6 +182,13 @@ export async function getSeoPagePerformanceAction(input: z.infer<typeof pageSche
 }
 
 /** Analysiert eine einzelne Seite sofort. */
+/** Google-Position einer Seite sofort prüfen (DataForSEO, ein Abruf). */
+export async function checkSeoPageRankAction(input: z.infer<typeof pageSchema>): Promise<ActionResult<number | null>> {
+  return guarded(input, pageSchema, "Ranking konnte nicht geprüft werden.", async (parsed: z.infer<typeof pageSchema>) =>
+    (await checkSeoPageRank(parsed.ownerId, parsed.pageId)).rank,
+  );
+}
+
 export async function auditSeoPageNow(input: z.infer<typeof pageSchema>) {
   return guarded(input, pageSchema, "Analyse fehlgeschlagen.", async (parsed: z.infer<typeof pageSchema>) =>
     auditSeoPage(parsed.ownerId, parsed.pageId, Date.now() + 110_000),
@@ -237,6 +259,23 @@ export async function startSeoAutopilotAction(input: z.infer<typeof startAutopil
   });
 }
 
+/** Nur den Plan erstellen (keine Änderungen); die Punkte werden danach einzeln angestoßen. */
+export async function planSeoAutopilotAction(input: z.infer<typeof startAutopilotSchema>) {
+  return guarded(input, startAutopilotSchema, "Plan konnte nicht erstellt werden.", async (parsed: z.infer<typeof startAutopilotSchema>) => {
+    await planSeoAutopilot(parsed.ownerId, parsed.settings);
+    return null;
+  });
+}
+
+const planItemSchema = authSchema.extend({ kind: z.enum(["cannibal", "improve", "gap"]), key: z.string().trim().min(1).max(500) });
+
+/** Einen Punkt des Plans von Hand umsetzen. */
+export async function runSeoPlanItemAction(input: z.infer<typeof planItemSchema>): Promise<ActionResult<{ message: string; queued: boolean }>> {
+  return guarded(input, planItemSchema, "Aktion fehlgeschlagen.", (parsed: z.infer<typeof planItemSchema>) =>
+    runSeoPlanItem(parsed.ownerId, { kind: parsed.kind, key: parsed.key }),
+  );
+}
+
 export async function resumeSeoAutopilotAction(input: z.infer<typeof authSchema>) {
   return guarded(input, authSchema, "Autopilot konnte nicht fortgesetzt werden.", async (parsed: z.infer<typeof authSchema>) => {
     await resumeSeoAutopilot(parsed.ownerId);
@@ -250,3 +289,60 @@ export async function stopSeoAutopilotAction(input: z.infer<typeof authSchema>) 
     return null;
   });
 }
+
+/* Money-Page-Automatik */
+
+const moneyLoopSettingsSchema = authSchema.extend({
+  settings: z.object({
+    enabled: z.boolean(),
+    maxPerDay: z.number().int().min(1).max(10),
+    evaluateAfterDays: z.number().int().min(14).max(90),
+    autoRevert: z.boolean(),
+  }),
+});
+
+export async function getSeoMoneyLoopAction(input: z.infer<typeof authSchema>): Promise<ActionResult<SeoMoneyLoopState>> {
+  return guarded(input, authSchema, "Money-Page-Automatik konnte nicht geladen werden.", (parsed: z.infer<typeof authSchema>) => readSeoMoneyLoop(parsed.ownerId));
+}
+
+export async function saveSeoMoneyLoopSettingsAction(input: z.infer<typeof moneyLoopSettingsSchema>): Promise<ActionResult<SeoMoneyLoopState>> {
+  return guarded(input, moneyLoopSettingsSchema, "Einstellungen konnten nicht gespeichert werden.", (parsed: z.infer<typeof moneyLoopSettingsSchema>) =>
+    saveSeoMoneyLoopSettings(parsed.ownerId, parsed.settings),
+  );
+}
+
+/** Tageslauf sofort ausführen (Search Console abfragen, bewerten, Seiten auswählen und Umsetzung starten). */
+export async function runSeoMoneyLoopNowAction(input: z.infer<typeof authSchema>): Promise<ActionResult<SeoMoneyLoopState>> {
+  return guarded(input, authSchema, "Money-Page-Automatik konnte nicht gestartet werden.", async (parsed: z.infer<typeof authSchema>) => {
+    await runSeoMoneyLoop(parsed.ownerId, { force: true });
+    return readSeoMoneyLoop(parsed.ownerId);
+  });
+}
+
+export async function previewSeoMoneyCandidatesAction(input: z.infer<typeof authSchema>): Promise<ActionResult<MoneyCandidate[]>> {
+  return guarded(input, authSchema, "Vorschau konnte nicht geladen werden.", (parsed: z.infer<typeof authSchema>) => previewSeoMoneyCandidates(parsed.ownerId));
+}
+
+const moneyPageSchema = authSchema.extend({ pageId: z.string().trim().min(1).max(100), reason: z.string().trim().max(300).optional() });
+
+export async function improveSeoMoneyPageAction(input: z.infer<typeof moneyPageSchema>): Promise<ActionResult<SeoMoneyLoopState>> {
+  return guarded(input, moneyPageSchema, "Seite konnte nicht eingereiht werden.", (parsed: z.infer<typeof moneyPageSchema>) =>
+    improveSeoMoneyPage(parsed.ownerId, parsed.pageId, parsed.reason || undefined),
+  );
+}
+
+const moneyChangeSchema = authSchema.extend({ pageId: z.string().trim().min(1).max(100), startedAt: z.number().int().positive(), action: z.enum(["evaluate", "revert"]) });
+
+export async function updateSeoMoneyChangeAction(input: z.infer<typeof moneyChangeSchema>): Promise<ActionResult<SeoMoneyLoopState>> {
+  return guarded(input, moneyChangeSchema, "Änderung konnte nicht bearbeitet werden.", (parsed: z.infer<typeof moneyChangeSchema>) =>
+    updateSeoMoneyChange(parsed.ownerId, { pageId: parsed.pageId, startedAt: parsed.startedAt }, parsed.action),
+  );
+}
+
+/** Rankings der Money Pages sofort prüfen (bis zu 8 je Aufruf). */
+export async function checkSeoMoneyRanksAction(input: z.infer<typeof authSchema>): Promise<ActionResult<number>> {
+  return guarded(input, authSchema, "Rankings konnten nicht geprüft werden.", async (parsed: z.infer<typeof authSchema>) =>
+    (await checkSeoMoneyRanks(parsed.ownerId, Date.now() + 55_000)).checked,
+  );
+}
+

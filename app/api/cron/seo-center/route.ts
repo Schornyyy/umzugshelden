@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { authorizeCronRequest } from "@/lib/adminApiAuth";
-import { restartWeeklyAutopilot, runSeoAutopilotStep, seoAutopilotReference } from "@/lib/seoAutopilot";
+import { restartWeeklyAutopilot, runManualContentStep, runSeoAutopilotStep, seoAutopilotReference } from "@/lib/seoAutopilot";
 import { runRankTracking, runSeoStep, seoRunReference } from "@/lib/seoCenterRun";
+import { runSeoMoneyLoop } from "@/lib/seoMoneyLoop";
 
 export const runtime = "nodejs";
 /** Ein Schritt bearbeitet mehrere Seiten parallel; Gemini braucht unter Last bis zu ~55 s. */
@@ -10,8 +11,8 @@ export const maxDuration = 120;
 const WORK_BUDGET_MS = 110_000;
 /** Ein Analyse- oder Inhaltsschritt braucht bis zu ~60 s. */
 const NEXT_STEP_MIN_MS = 65_000;
-/** Parallele Worker je Cron-Aufruf (× 6 Seiten je Schritt), falls kein Browserfenster offen ist. */
-const CRON_WORKERS = 8;
+/** Parallele Worker je Cron-Aufruf (× 6 Seiten je Schritt); begrenzt, weil DataForSEO nur wenige Live-Abfragen gleichzeitig schafft. */
+const CRON_WORKERS = 4;
 
 type StepResult = { pending: boolean; idle?: boolean; message: string };
 
@@ -35,8 +36,9 @@ async function runWorkers(step: () => Promise<StepResult>, deadlineAt: number) {
 
 /**
  * Arbeitet den SEO-Autopiloten bzw. einen laufenden Analyse-/Umsetzungs-Lauf ab;
- * ist nichts aktiv, startet der wöchentliche Autopilot (falls aktiviert) oder es
- * läuft das wöchentliche Rank-Tracking (jede Seite einmal pro Woche).
+ * danach kommen von Hand angestoßene Ratgeber; ist nichts aktiv, startet der wöchentliche Autopilot (falls aktiviert), sonst
+ * einmal täglich die Money-Page-Automatik; dazwischen läuft das Rank-Tracking
+ * (Money Pages alle 3 Tage, übrige Seiten wöchentlich).
  */
 export async function GET(request: Request) {
   const deadlineAt = Date.now() + WORK_BUDGET_MS;
@@ -53,9 +55,19 @@ export async function GET(request: Request) {
     if (run.get("status") === "running") {
       return NextResponse.json({ success: true, mode: run.get("mode") ?? "audit", ...(await runWorkers(() => runSeoStep(ownerId, deadlineAt), deadlineAt)) });
     }
+    // Von Hand angestoßene Ratgeber (Schritt für Schritt, bis zu drei je Aufruf)
+    const contentMessages: string[] = [];
+    for (let index = 0; index < 3 && deadlineAt - Date.now() > NEXT_STEP_MIN_MS; index += 1) {
+      const message = await runManualContentStep(ownerId);
+      if (!message) break;
+      contentMessages.push(message);
+    }
+    if (contentMessages.length) return NextResponse.json({ success: true, mode: "manual-content", messages: contentMessages });
     if (await restartWeeklyAutopilot(ownerId)) {
       return NextResponse.json({ success: true, mode: "autopilot", messages: ["Wöchentlicher Autopilot gestartet."] });
     }
+    const moneyLoop = await runSeoMoneyLoop(ownerId);
+    if (moneyLoop) return NextResponse.json({ success: true, mode: "money-loop", ...moneyLoop });
     return NextResponse.json({ success: true, mode: "rank-tracking", ...(await runRankTracking(ownerId, deadlineAt)) });
   } catch (error) {
     console.error("SEO cron failed", error);

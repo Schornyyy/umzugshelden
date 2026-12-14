@@ -196,6 +196,7 @@ export async function addEeatBlogSectionsToBlueprint(input: {
       timeoutMs: input.deadlineAt
         ? remainingApiTime(input.deadlineAt)
         : undefined,
+      publicText: "write",
       systemInstruction: `Du planst genau zwei eigenständige E-E-A-T-Wissensabschnitte für eine lokale deutsche Dienstleistungsseite.
 Wähle zwei unterschiedliche, thematisch passende Blogartikel ausschließlich aus availableBlogs.
 Leite die beiden Themen aus Suchintention, Seitenstrategie und ragText ab. Beispiele können "Sperrmüll anmelden" und "Müll richtig trennen" sein, aber nur wenn sie zur Seite und zu vorhandenen Blogartikeln passen.
@@ -407,6 +408,7 @@ async function generateChunk(input: {
     timeoutMs: input.deadlineAt
       ? remainingApiTime(input.deadlineAt)
       : undefined,
+    publicText: "write",
     systemInstruction: `Du bist Senior SEO- und Conversion-Copywriter für deutsche lokale Dienstleistungsseiten.
 Du schreibst einen zusammenhängenden Teil einer größeren Seite exakt nach einem vorgegebenen SEO-Blueprint.
 
@@ -939,6 +941,7 @@ export async function assessSeoPageQuality(input: {
       timeoutMs: input.deadlineAt
         ? remainingApiTime(input.deadlineAt)
         : undefined,
+      publicText: "review",
       systemInstruction: `Du bist der abschließende SEO-Qualitätsprüfer einer lokalen deutschen Landingpage.
 Prüfe Suchintention, thematische Vollständigkeit, natürliche Keyword-Nutzung, lokale Relevanz, Redundanzen, Vertrauensaufbau, Conversion, interne Links und die Übereinstimmung mit dem Blueprint.
 Prüfe insbesondere, dass die zwei im Blueprint als sectionType "eeat-blog" markierten Wissensabschnitte eigenständig, fachlich hilfreich und mit jeweils genau dem vorgesehenen unterschiedlichen Blogartikel verlinkt sind.

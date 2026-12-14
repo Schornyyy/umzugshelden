@@ -3,27 +3,7 @@
 import type { SeoSiteSummary } from "@/types/seo/SeoCenter";
 import { Brain, LoaderCircle, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import SeoMapsVisibility from "./SeoMapsVisibility";
-
-function Tile({ label, value, hint, tone = "bg-slate-50 text-slate-900" }: { label: string; value: ReactNode; hint?: string; tone?: string }) {
-  return (
-    <div className={`rounded-lg p-4 ${tone}`}>
-      <p className='text-xs opacity-80'>{label}</p>
-      <p className='mt-1 text-2xl font-bold'>{value}</p>
-      {hint && <p className='mt-1 text-xs opacity-70'>{hint}</p>}
-    </div>
-  );
-}
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className='rounded-xl border border-slate-200 bg-white p-5'>
-      <h3 className='font-semibold text-slate-950'>{title}</h3>
-      <div className='mt-3 text-sm text-slate-700'>{children}</div>
-    </div>
-  );
-}
+import { Card } from "./SeoUi";
 
 export default function SeoSummaryPanel({
   summary,
@@ -57,19 +37,6 @@ export default function SeoSummaryPanel({
 
       {summary && (
         <>
-          <div className='grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6'>
-            <Tile label='Seiten / analysiert' value={`${summary.audited}/${summary.pages}`} />
-            <Tile label='Ø SEO-Score' value={summary.averageScore ?? "–"} tone='bg-blue-50 text-blue-900' />
-            <Tile label='Top 3' value={summary.rankDistribution.top3} tone='bg-emerald-50 text-emerald-800' />
-            <Tile label='Platz 4–10' value={summary.rankDistribution.top10} hint='Quick Wins' tone='bg-amber-50 text-amber-800' />
-            <Tile label='Nicht in Top 10' value={summary.rankDistribution.notRanked} tone='bg-red-50 text-red-800' />
-            <Tile
-              label='Google Maps sichtbar'
-              value={`${summary.mapsVisibility.visible}/${summary.mapsVisibility.checked}`}
-              hint={summary.mapsVisibility.avgOwnRating ? `${summary.mapsVisibility.avgOwnRating}★ · ${summary.mapsVisibility.ownReviews} Bewertungen` : undefined}
-            />
-          </div>
-
           <div className='rounded-xl border border-violet-200 bg-violet-50 p-5'>
             <h3 className='flex items-center gap-2 font-semibold text-violet-950'><Brain className='h-5 w-5' /> KI-Einschätzung</h3>
             <p className='mt-2 text-sm leading-6 text-violet-950'>{summary.aiSummary}</p>
@@ -79,8 +46,6 @@ export default function SeoSummaryPanel({
               </ol>
             )}
           </div>
-
-          <SeoMapsVisibility maps={summary.mapsVisibility} userId={userId} />
 
           <div className='grid gap-4 lg:grid-cols-2'>
             <Card title='Quick Wins (Platz 4–10)'>

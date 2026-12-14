@@ -319,6 +319,7 @@ async function rewriteForCity(input: {
     timeoutMs: input.timeoutMs,
     maxOutputTokens: 16_000,
     thinkingBudget: 0,
+    publicText: "write",
     systemInstruction: `Du schreibst eine lokale Leistungsseite eines regionalen Umzugs- und Dienstleistungsunternehmens für genau eine Stadt komplett neu.
 Ziel: Die Seite darf mit den Seiten anderer Städte und mit der Vorlage höchstens zu einem kleinen Teil wörtlich übereinstimmen (kein Duplicate Content).
 Regeln:

@@ -1,10 +1,10 @@
 "use client";
 
-import { auditSeoPageNow, getSeoPageDetail, getSeoPagePerformanceAction } from "@/actions/seoCenterActions";
+import { auditSeoPageNow, checkSeoPageRankAction, getSeoPageDetail, getSeoPagePerformanceAction } from "@/actions/seoCenterActions";
 import { getAdminIdToken } from "@/lib/adminIdToken";
 import { rankLabel, scoreTone, SEO_PAGE_TYPE_LABELS } from "@/lib/seoCenterLabels";
 import type { SeoCenterAudit, SeoCenterPage, SeoPerformance } from "@/types/seo/SeoCenter";
-import { ArrowLeft, ExternalLink, LoaderCircle, RefreshCw } from "lucide-react";
+import { ArrowLeft, ExternalLink, Gauge, LoaderCircle, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -37,6 +37,7 @@ export default function SeoPageDetailPage() {
   const [page, setPage] = useState<SeoCenterPage | null>(null);
   const [audit, setAudit] = useState<SeoCenterAudit | null>(null);
   const [auditing, setAuditing] = useState(false);
+  const [rankChecking, setRankChecking] = useState(false);
   const [error, setError] = useState("");
   const [performance, setPerformance] = useState<SeoPerformance | null>(null);
   const [performanceLoading, setPerformanceLoading] = useState(true);
@@ -75,6 +76,18 @@ export default function SeoPageDetailPage() {
     setAuditing(false);
   }
 
+  async function checkRank() {
+    setRankChecking(true);
+    setError("");
+    try {
+      const result = await checkSeoPageRankAction({ token: await getAdminIdToken(), ownerId, pageId });
+      if (!result.success) setError(result.error);
+      await load();
+    } finally {
+      setRankChecking(false);
+    }
+  }
+
   if (!page) {
     return error
       ? <p role='alert' className='rounded-lg bg-red-50 p-4 text-sm text-red-700'>{error}</p>
@@ -103,6 +116,14 @@ export default function SeoPageDetailPage() {
             <p className={`text-2xl font-bold ${scoreTone(page.score)}`}>{page.score ?? "–"}</p>
           </div>
           <RankHistory page={page} />
+          <button
+            type='button'
+            disabled={rankChecking}
+            onClick={() => void checkRank()}
+            title='Aktuelle Google-Position für das Keyword abfragen'
+            className='inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700 disabled:opacity-50'>
+            {rankChecking ? <LoaderCircle className='h-4 w-4 animate-spin' /> : <Gauge className='h-4 w-4' />} Ranking prüfen
+          </button>
           <a href={page.url} target='_blank' rel='noreferrer' className='inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700'>
             Seite <ExternalLink size={14} />
           </a>

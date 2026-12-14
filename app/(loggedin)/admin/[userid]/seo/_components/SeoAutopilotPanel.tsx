@@ -2,7 +2,7 @@
 
 import { Progress } from "@/components/ui/progress";
 import { DEFAULT_AUTOPILOT_SETTINGS, type SeoAutopilotLogEntry, type SeoAutopilotPhase, type SeoAutopilotSettings } from "@/types/seo/SeoAutopilot";
-import { AlertTriangle, Bot, CheckCircle2, Info, LoaderCircle, Play, Square } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, ClipboardList, Info, LoaderCircle, Play, Square } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useSeoAutopilot } from "./useSeoAutopilot";
@@ -34,15 +34,37 @@ function NumberField({ label, value, max, onChange }: { label: string; value: nu
   );
 }
 
-/** Vollautomatischer Modus: Kannibalisierung auflösen, Rankings verbessern, neue Inhalte. */
-export default function SeoAutopilotPanel({ userId, onChanged }: { userId: string; onChanged?: () => void }) {
-  const { autopilot, busy, driving, progress, error, start, resume, stop, drive } = useSeoAutopilot(onChanged);
+/** Button für einen einzelnen Planpunkt („von Hand anstoßen“). */
+function ItemButton({ label, doneLabel, done, busy, disabled, title, onClick }: { label: string; doneLabel: string; done: boolean; busy: boolean; disabled: boolean; title?: string; onClick: () => void }) {
+  if (done) return <span className='mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-700'><CheckCircle2 className='h-3.5 w-3.5' /> {doneLabel}</span>;
+  return (
+    <button
+      type='button'
+      disabled={disabled || busy}
+      title={title}
+      onClick={onClick}
+      className='mt-1 inline-flex items-center gap-1 rounded border border-emerald-300 px-2 py-0.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50'>
+      {busy ? <LoaderCircle className='h-3 w-3 animate-spin' /> : <Play className='h-3 w-3' />} {label}
+    </button>
+  );
+}
+
+/**
+ * Autopilot: vollautomatisch (Kannibalisierung auflösen, Rankings verbessern, neue Inhalte)
+ * oder nur als Plan, dessen Punkte einzeln von Hand angestoßen werden.
+ */
+export default function SeoAutopilotPanel({ userId, onChanged, onQueued }: { userId: string; onChanged?: () => void; onQueued?: () => void }) {
+  const { autopilot, busy, driving, progress, error, message, itemBusy, start, plan: createPlan, runItem, resume, stop, drive } = useSeoAutopilot(onChanged, onQueued);
   // Bis zur ersten Änderung gelten die Einstellungen des letzten Laufs
   const [edited, setSettings] = useState<SeoAutopilotSettings | null>(null);
   const settings = edited ?? autopilot?.settings ?? DEFAULT_AUTOPILOT_SETTINGS;
   const running = autopilot?.status === "running";
   const phaseIndex = autopilot ? PHASES.findIndex((phase) => phase.key === autopilot.phase) : -1;
   const plan = autopilot?.plan;
+  const planned = autopilot?.status === "planned";
+  // Einzelne Punkte gehen, solange der Autopilot nicht selbst arbeitet
+  const itemsDisabled = running || busy || itemBusy !== null;
+  const item = (kind: "cannibal" | "improve" | "gap", key: string) => ({ busy: itemBusy === `${kind}:${key}`, disabled: itemsDisabled, onClick: () => void runItem(kind, key) });
 
   return (
     <section className='rounded-xl border border-emerald-200 bg-white p-6 shadow-sm'>
@@ -53,6 +75,9 @@ export default function SeoAutopilotPanel({ userId, onChanged }: { userId: strin
             Wertet die Search Console aus, löst Kannibalisierung auf (die stärkste Seite behält das Thema, die anderen bekommen ein eigenes Keyword),
             verbessert Seiten, die schon auf Position 4–20 stehen, und erstellt neue Ratgeber für Suchanfragen ohne passende Seite.
             Jeder Umbau wird gesichert und lässt sich auf der Seitendetailansicht rückgängig machen.
+          </p>
+          <p className='mt-1 text-sm text-slate-600'>
+            Lieber selbst entscheiden? Mit <strong>„Nur Plan erstellen“</strong> wird nichts geändert. Danach stößt du jeden Punkt einzeln an oder setzt den ganzen Plan auf einmal um.
           </p>
         </div>
         {running ? (
@@ -69,11 +94,13 @@ export default function SeoAutopilotPanel({ userId, onChanged }: { userId: strin
         ) : autopilot?.plan ? (
           <button
             type='button'
-            disabled={busy}
-            onClick={() => void resume()}
-            title='Offene Seiten weiter umbauen und fehlgeschlagene Ratgeber erneut erstellen'
+            disabled={busy || itemBusy !== null}
+            onClick={() => {
+              if (!planned || window.confirm("Ganzen Plan umsetzen?\n\nAlle noch nicht angestoßenen Punkte werden automatisch erledigt: Keywords ändern, Seiten live umbauen, Ratgeber erstellen.")) void resume();
+            }}
+            title={planned ? "Alle noch offenen Punkte des Plans automatisch umsetzen" : "Offene Seiten weiter umbauen und fehlgeschlagene Ratgeber erneut erstellen"}
             className='inline-flex items-center gap-2 rounded-md border border-emerald-300 px-4 py-2.5 text-sm font-semibold text-emerald-800 disabled:opacity-50'>
-            <Play className='h-4 w-4' /> Letzten Lauf fortsetzen
+            <Play className='h-4 w-4' /> {planned ? "Ganzen Plan umsetzen" : "Letzten Lauf fortsetzen"}
           </button>
         ) : null}
       </div>
@@ -93,6 +120,15 @@ export default function SeoAutopilotPanel({ userId, onChanged }: { userId: strin
           <button
             type='button'
             disabled={busy}
+            onClick={() => void createPlan(settings)}
+            title='Search Console auswerten und Vorschläge erstellen – ohne etwas zu ändern (ca. 1 Minute)'
+            className='ml-auto inline-flex items-center gap-2 rounded-md border border-emerald-300 bg-white px-5 py-2.5 text-sm font-semibold text-emerald-800 disabled:opacity-50'>
+            {busy ? <LoaderCircle className='h-4 w-4 animate-spin' /> : <ClipboardList className='h-4 w-4' />}
+            Nur Plan erstellen
+          </button>
+          <button
+            type='button'
+            disabled={busy}
             onClick={() => {
               const cost = (settings.maxOptimize * 0.008).toFixed(2);
               if (
@@ -105,7 +141,7 @@ export default function SeoAutopilotPanel({ userId, onChanged }: { userId: strin
                 void start(settings);
               }
             }}
-            className='ml-auto inline-flex items-center gap-2 rounded-md bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50'>
+            className='inline-flex items-center gap-2 rounded-md bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50'>
             {busy ? <LoaderCircle className='h-4 w-4 animate-spin' /> : <Bot className='h-4 w-4' />}
             Autopilot starten
           </button>
@@ -113,10 +149,11 @@ export default function SeoAutopilotPanel({ userId, onChanged }: { userId: strin
       )}
 
       {error && <p role='alert' className='mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700'>{error}</p>}
+      {message && <p role='status' className='mt-3 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800'>{message}</p>}
 
       {autopilot && (
         <div className='mt-5 space-y-4'>
-          <ol className='flex flex-wrap gap-2 text-xs font-medium'>
+          {!planned && <ol className='flex flex-wrap gap-2 text-xs font-medium'>
             {PHASES.map((phase, index) => {
               const done = autopilot.phase === "done" || index < phaseIndex;
               const current = running && index === phaseIndex;
@@ -130,10 +167,19 @@ export default function SeoAutopilotPanel({ userId, onChanged }: { userId: strin
                 </li>
               );
             })}
-          </ol>
+          </ol>}
           <p className='text-sm text-slate-600'>
-            {running ? (driving ? "Läuft in diesem Fenster (10 Worker)." : "Läuft im Hintergrund (Cron alle 2 Minuten).") : autopilot.status === "completed" ? "Abgeschlossen" : "Gestoppt"}
-            {" · "}gestartet {new Date(autopilot.startedAt).toLocaleString("de-DE")}
+            {running
+              ? driving
+                ? "Läuft in diesem Fenster."
+                : "Läuft im Hintergrund (Cron alle 2 Minuten)."
+              : planned
+                ? "Plan bereit – Punkte einzeln anstoßen oder ganzen Plan umsetzen."
+                : autopilot.status === "completed"
+                  ? "Abgeschlossen"
+                  : "Gestoppt"}
+            {" · "}
+            {planned ? "erstellt" : "gestartet"} {new Date(autopilot.startedAt).toLocaleString("de-DE")}
             {autopilot.finishedAt && ` · beendet ${new Date(autopilot.finishedAt).toLocaleString("de-DE")}`}
           </p>
           {autopilot.progress && autopilot.progress.total > 0 && (
@@ -159,7 +205,7 @@ export default function SeoAutopilotPanel({ userId, onChanged }: { userId: strin
           </div>
 
           {plan && (
-            <details className='rounded-lg border border-slate-200 p-3'>
+            <details open={planned} className='rounded-lg border border-slate-200 p-3'>
               <summary className='cursor-pointer text-sm font-semibold text-slate-900'>
                 Plan: {plan.cannibalization.filter((group) => group.decision?.real).length} Kannibalisierungen · {plan.improve.length} Seiten mit Potenzial ·{" "}
                 {plan.content.filter((gap) => gap.decision === "blog").length} neue Themen
@@ -174,6 +220,18 @@ export default function SeoAutopilotPanel({ userId, onChanged }: { userId: strin
                         <span className={`block text-xs ${group.decision?.real ? "text-amber-700" : "text-slate-500"}`}>
                           {group.decision ? (group.decision.real ? `Echt – ${group.decision.primaryPath} behält das Thema` : `Kein Konflikt: ${group.decision.note}`) : group.pages.map((entry) => entry.path).join(", ")}
                         </span>
+                        {group.decision?.real && group.decision.changes.map((change) => (
+                          <span key={change.pageId} className='block text-xs text-slate-600'>{change.path}: „{change.oldKeyword}“ → „{change.newKeyword}“</span>
+                        ))}
+                        {group.decision?.real && (group.decision.changes.length > 0 || group.decision.appliedAt) && (
+                          <ItemButton
+                            label='Übernehmen'
+                            doneLabel='übernommen'
+                            done={Boolean(group.decision.appliedAt)}
+                            title='Neue Keywords setzen und die betroffenen Seiten überarbeiten lassen'
+                            {...item("cannibal", group.query)}
+                          />
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -185,6 +243,7 @@ export default function SeoAutopilotPanel({ userId, onChanged }: { userId: strin
                       <li key={candidate.pageId}>
                         <Link href={`/admin/${encodeURIComponent(userId)}/seo/${candidate.pageId}`} className='text-blue-700 hover:underline'>{candidate.path}</Link>
                         <span className='block text-xs text-slate-500'>{candidate.reason}</span>
+                        <ItemButton label='Überarbeiten' doneLabel='eingereiht' done={Boolean(candidate.queuedAt)} title='Neu analysieren und gegen die Top 5 umbauen (mit Backup)' {...item("improve", candidate.pageId)} />
                       </li>
                     ))}
                   </ul>
@@ -198,6 +257,8 @@ export default function SeoAutopilotPanel({ userId, onChanged }: { userId: strin
                         <span className='block text-xs text-slate-500'>
                           {gap.decision === "blog" ? `→ neuer Ratgeber „${gap.keyword}“` : gap.decision === "existing" ? `→ bestehende Seite stärken ${gap.note ?? ""}` : gap.decision === "skip" ? `ignoriert${gap.note ? `: ${gap.note}` : ""}` : ""}
                         </span>
+                        {gap.decision === "blog" && <ItemButton label='Ratgeber erstellen' doneLabel='Ratgeber in Arbeit' done={Boolean(gap.queuedAt)} title='Landet nach der Erstellung unter Blog → Vorschläge zur Freigabe' {...item("gap", gap.query)} />}
+                        {gap.decision === "existing" && gap.existingPath && <ItemButton label='Seite stärken' doneLabel='eingereiht' done={Boolean(gap.queuedAt)} title={`${gap.existingPath} für diese Anfrage überarbeiten`} {...item("gap", gap.query)} />}
                       </li>
                     ))}
                   </ul>

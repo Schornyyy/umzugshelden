@@ -20,8 +20,11 @@ export const SEO_OWNER_ID = process.env.NEXT_PUBLIC_OWNERID?.trim() ?? "";
 
 type ActionResponse = { success: boolean; error?: string };
 
-/** Parallele Worker im Browser (× 6 Seiten je Schritt = 60 Seiten gleichzeitig). */
-const SEO_PARALLEL_WORKERS = 10;
+/**
+ * Parallele Worker im Browser (× 6 Seiten je Schritt = 30 Seiten gleichzeitig).
+ * Mehr bringt nichts: DataForSEO verarbeitet nur begrenzt viele Live-Abfragen gleichzeitig.
+ */
+export const SEO_PARALLEL_WORKERS = 5;
 
 export function useSeoCenter() {
   const ownerId = SEO_OWNER_ID;
