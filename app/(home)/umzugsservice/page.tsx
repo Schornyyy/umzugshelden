@@ -1,7 +1,10 @@
+import CoreCityServiceLinks from "@/components/city/CoreCityServiceLinks";
 import { Button } from "@/components/ui/button";
 import ContactForm from "@/components/ContactForm";
 import FAQBlock from "@/components/utils/FAQBlock";
 import ServiceSchema from "@/components/ServiceSchema";
+import { formatRatingValue, type GoogleRating } from "@/lib/reviewSettings";
+import { getPublicGoogleRating } from "@/lib/reviewSettingsServer";
 import { FAQType } from "@/types/utils/FAQType";
 import {
   CheckIcon,
@@ -20,6 +23,8 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import React from "react";
+
+export const revalidate = 3600;
 
 export async function generateMetadata() {
   return {
@@ -183,7 +188,8 @@ const included = [
   "Entsorgung von Verpackungsmaterial",
 ];
 
-const page = () => {
+const page = async () => {
+  const googleRating = await getPublicGoogleRating();
   return (
     <>
       <ServiceSchema
@@ -191,6 +197,15 @@ const page = () => {
         serviceType='Umzugsservice'
         description='Professioneller Umzugsservice im Kreis Olpe und 30 km Umkreis: Wohnungsumzug, Firmenumzug, Verpackung, Transport und Möbelmontage zum Festpreis.'
         path='/umzugsservice'
+        region='Kreis Olpe'
+        image='/images/Umzugsunternhemen_olpe.png'
+        imageAlt='Umzugshelden im Einsatz'
+        offers={services.map((service) => service.title)}
+        breadcrumbs={[
+          { name: "Startseite", path: "/" },
+          { name: "Umzugsservice", path: "/umzugsservice" },
+        ]}
+        faqs={faqs}
       />
       <div className='flex flex-col'>
         <Hero />
@@ -198,8 +213,13 @@ const page = () => {
         <ServicesSection />
         <ProcessSection />
         <IncludedSection />
-        <WhySection />
-        <FAQBlock faqs={faqs} title='Häufige Fragen zum Umzugsservice' />
+        <WhySection googleRating={googleRating} />
+        <CoreCityServiceLinks
+          serviceKey='umzugsservice'
+          heading='Umzugsunternehmen in Ihrer Nähe'
+          intro='Vom Firmensitz in Drolshagen aus sind wir im Kreis Olpe, im Siegerland und in den angrenzenden Orten im Einsatz. Hier finden Sie Leistungen und Ablauf für Ihren Umzug vor Ort.'
+        />
+        <FAQBlock faqs={faqs} title='Häufige Fragen zum Umzugsservice' renderSchema={false} />
         <ContactSection />
       </div>
     </>
@@ -406,7 +426,7 @@ const IncludedSection = () => (
 );
 
 /* ─── WHY ─── */
-const WhySection = () => (
+const WhySection = ({ googleRating }: { googleRating: GoogleRating }) => (
   <section className='py-20 bg-gray-50'>
     <div className='container mx-auto px-4'>
       <div className='grid grid-cols-1 lg:grid-cols-2 gap-16 items-center'>
@@ -444,7 +464,10 @@ const WhySection = () => (
             { value: "30 km", label: "Einsatzgebiet rund um Olpe" },
             { value: "24 h", label: "Antwortzeit auf Anfragen" },
             { value: "100%", label: "Festpreisgarantie" },
-            { value: "5 ★", label: "Kundenbewertungen" },
+            {
+              value: `${formatRatingValue(googleRating.ratingValue)} ★`,
+              label: `bei Google (${googleRating.reviewCount} Rezensionen)`,
+            },
           ].map((stat) => (
             <div
               key={stat.value}

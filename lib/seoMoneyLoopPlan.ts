@@ -26,7 +26,12 @@ export function rankDrop(history: SeoCenterPage["rankHistory"]) {
 export function selectMoneyCandidates(
   pages: CandidatePage[],
   rows: Array<Pick<SeoKeywordRow, "path" | "intent" | "impressions" | "position">>,
-  options: { limit: number; blockedPageIds: Set<string> },
+  options: {
+    limit: number;
+    blockedPageIds: Set<string>;
+    /** Mögliche Mehr-Klicks je Seite aus der Chancen-Analyse (Search Console + Suchvolumen). */
+    potential?: Map<string, { clicks: number; reason: string }>;
+  },
 ): MoneyCandidate[] {
   // Impressionen mit Kaufabsicht je Seite, die knapp unter den Top 3 hängen
   const demand = new Map<string, number>();
@@ -45,6 +50,12 @@ export function selectMoneyCandidates(
         // Nachfrage zählt am meisten: hier suchen echte Kunden
         priority += Math.min(100, impressions * 2);
         reasons.push(`${impressions} Impressionen mit Kaufabsicht auf Platz 4–30`);
+      }
+      const potential = options.potential?.get(page.id);
+      if (potential && potential.clicks >= 0.5) {
+        // Erwartete Mehr-Klicks sind der beste Maßstab für Umsatz
+        priority += Math.min(150, potential.clicks * 6);
+        reasons.push(`+${potential.clicks.toLocaleString("de-DE")} Klicks/Monat möglich: ${potential.reason}`);
       }
       const drop = rankDrop(page.rankHistory);
       if (drop !== null && drop >= 3) {

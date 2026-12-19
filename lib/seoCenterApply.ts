@@ -109,6 +109,8 @@ function analysisBrief(audit: SeoCenterAudit) {
     overusedTerms: (competitorAnalysis?.terms ?? []).filter((term) => term.status === "zu viel").map((term) => term.term),
     top5Outlines: (competitorAnalysis?.competitors ?? []).map((competitor) => ({ rank: competitor.rank, domain: competitor.domain, words: competitor.wordCount, h2: competitor.outline })),
     ourWords: competitorAnalysis?.own?.wordCount ?? audit.ownMetrics?.wordCount ?? null,
+    searchQueries: audit.searchQueries ?? [],
+    researchKeywords: audit.researchKeywords ?? [],
   };
 }
 
@@ -130,6 +132,8 @@ export async function applySeoRewrite(ownerId: string, auditId: string, timeoutM
     publicText: "write",
     systemInstruction: `Du bist SEO-Redakteur und baust eine bestehende Pagebuilder-Seite eines regionalen Umzugs- und Dienstleistungsunternehmens (Umzugshelden, Olpe) so um, dass sie für das Keyword besser ist als die Top 5 bei Google.
 Grundlage ist die Wettbewerbsanalyse (analysis) mit Block-Plan, Konkurrenz-Stärken, fehlenden Themen und Termen.
+analysis.searchQueries sind echte Suchanfragen aus der Google Search Console (Kaufabsicht zuerst). Überschriften, Texte und FAQ so schreiben, dass diese Anfragen klar beantwortet werden – sinngemäß und in natürlichen Sätzen, nie als Liste von Suchbegriffen. Anfragen mit matchesKeyword = false nur aufgreifen, wenn sie zum Thema der Seite passen.
+analysis.researchKeywords sind Haupt- und Nebenkeywords mit echtem Suchvolumen pro Monat: Synonyme mit viel Volumen bekommen eine eigene Zwischenüberschrift oder einen kurzen Abschnitt, die übrigen kommen natürlich im Text vor.
 
 Du lieferst NUR Änderungen, unveränderte Blöcke lässt du weg:
 - updates: bestehende Blöcke (blockId aus blocks) inhaltlich verbessern. fields enthält nur die zu ändernden Textfelder mit GENAU derselben Struktur wie im Block (String bleibt String, Liste von Strings bleibt Liste von Strings, Liste von Objekten behält dieselben Schlüssel). Felder, die nicht im Block stehen, gibt es nicht.

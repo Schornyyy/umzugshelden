@@ -1,15 +1,16 @@
 "use client";
 
-import { Bot, FileText, LayoutDashboard, MapPin, Search, Swords } from "lucide-react";
+import { Bot, FileText, Gauge, MapPin, Search, Swords, Target } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export const SEO_TABS = [
-  { key: "overview", label: "Übersicht", icon: LayoutDashboard },
-  { key: "pages", label: "Seiten", icon: FileText },
+  { key: "overview", label: "Cockpit", icon: Gauge },
+  { key: "chances", label: "Chancen", icon: Target },
+  { key: "pages", label: "Money Pages", icon: FileText },
   { key: "keywords", label: "Keywords", icon: Search },
   { key: "maps", label: "Google Maps", icon: MapPin },
-  { key: "analysis", label: "Analyse & Konkurrenz", icon: Swords },
-  { key: "autopilot", label: "Autopilot", icon: Bot },
+  { key: "analysis", label: "Konkurrenz", icon: Swords },
+  { key: "autopilot", label: "Automatik", icon: Bot },
 ] as const satisfies ReadonlyArray<{ key: string; label: string; icon: LucideIcon }>;
 
 export type SeoTab = (typeof SEO_TABS)[number]["key"];

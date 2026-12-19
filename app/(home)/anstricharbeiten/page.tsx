@@ -1,3 +1,4 @@
+import CoreCityServiceLinks from "@/components/city/CoreCityServiceLinks";
 import { Button } from "@/components/ui/button";
 import ContactForm from "@/components/ContactForm";
 import FAQBlock from "@/components/utils/FAQBlock";
@@ -171,6 +172,15 @@ const page = () => {
         serviceType='Anstricharbeiten und Schönheitsreparaturen'
         description='Professionelle Anstricharbeiten, Tapezieren und Schönheitsreparaturen für die Wohnungsübergabe im Kreis Olpe.'
         path='/anstricharbeiten'
+        region='Kreis Olpe'
+        image='/images/Umzugsunternhemen_olpe.png'
+        imageAlt='Anstricharbeiten Umzugshelden'
+        offers={services.map((service) => service.title)}
+        breadcrumbs={[
+          { name: "Startseite", path: "/" },
+          { name: "Anstricharbeiten", path: "/anstricharbeiten" },
+        ]}
+        faqs={faqs}
       />
       <div className='flex flex-col'>
         <Hero />
@@ -180,9 +190,15 @@ const page = () => {
         <IncludedSection />
         <ProcessSection />
         <WhySection />
+        <CoreCityServiceLinks
+          serviceKey='anstricharbeiten'
+          heading='Anstricharbeiten in Ihrer Nähe'
+          intro='Vom Firmensitz in Drolshagen aus sind wir im Kreis Olpe, im Siegerland und in den angrenzenden Orten im Einsatz. Hier finden Sie Leistungen und Ablauf für Anstricharbeiten vor Ort.'
+        />
         <FAQBlock
           faqs={faqs}
           title='Häufige Fragen zu Anstricharbeiten & Wohnungsübergabe'
+          renderSchema={false}
         />
         <ContactSection />
       </div>

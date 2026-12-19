@@ -6,10 +6,15 @@ import ContactForm from "@/components/ContactForm";
 import ReviewCarousel from "@/components/reviews/ReviewCarousel";
 import ServiceSchema from "@/components/ServiceSchema";
 import FAQBlock from "@/components/utils/FAQBlock";
-import type { Review } from "@/lib/reviewSettings";
-import { getPublicReviewSettings } from "@/lib/reviewSettingsServer";
+import type { ReviewSettings } from "@/lib/reviewSettings";
+import {
+  getPublicGoogleRating,
+  getPublicReviewSettings,
+} from "@/lib/reviewSettingsServer";
 import type { FAQType } from "@/types/utils/FAQType";
 import { slugify } from "@/utils/slugify";
+import { CORE_SERVICE_CITIES } from "@/lib/businessProfile";
+import { cityServiceSearchPhrase } from "@/lib/cityServiceSeo";
 
 const TITLE = "Umzugshelden | Umzug & Entrümpelung im Kreis Olpe";
 const DESCRIPTION =
@@ -47,9 +52,9 @@ export async function generateMetadata() {
   };
 }
 
-async function loadReviews(): Promise<Review[] | undefined> {
+async function loadReviewSettings(): Promise<ReviewSettings | undefined> {
   try {
-    return (await getPublicReviewSettings()).reviews;
+    return await getPublicReviewSettings();
   } catch (error) {
     // Ohne Bewertungen ausliefern; das Karussell lädt sie dann im Browser nach.
     console.error("Bewertungen für die Startseite nicht verfügbar:", error);
@@ -58,7 +63,8 @@ async function loadReviews(): Promise<Review[] | undefined> {
 }
 
 const page = async () => {
-  const reviews = await loadReviews();
+  const reviewSettings = await loadReviewSettings();
+  const googleRating = await getPublicGoogleRating(reviewSettings);
   return (
     <>
       <ServiceSchema
@@ -72,7 +78,6 @@ const page = async () => {
         alternateNames={["Umzugshelden Drolshagen", "Umzugshelden Olpe"]}
         offers={services.map((service) => service.title)}
         faqs={faqs}
-        reviews={reviews}
       />
       <div className='flex flex-col'>
         <Hero />
@@ -82,7 +87,10 @@ const page = async () => {
         <TipsSection />
         <AboutSection />
         <RegionSection />
-        <ReviewCarousel initialReviews={reviews} />
+        <ReviewCarousel
+          initialReviews={reviewSettings?.reviews}
+          googleRating={googleRating}
+        />
         <section className='bg-white py-20'>
           <div className='container mx-auto max-w-4xl px-4'>
             <FAQBlock faqs={faqs} title='Häufige Fragen zu den Umzugshelden' headingLevel={2} renderSchema={false} />
@@ -206,7 +214,7 @@ const services = [
     title: "Entrümpelung & Haushaltsauflösung",
     description:
       "Keller, Dachboden oder ganze Wohnung – die Umzugshelden räumen besenrein, trennen fachgerecht und entsorgen umweltgerecht.",
-    href: "/entruempelung",
+    href: "/entrümpelung",
   },
   {
     number: "05",
@@ -422,7 +430,6 @@ const TipsSection = () => (
 );
 
 /* ─────────────────────────── EINSATZGEBIET ─────────────────────────── */
-const coreCities = ["Olpe", "Drolshagen", "Attendorn", "Lennestadt", "Wenden", "Finnentrop", "Kirchhundem", "Meinerzhagen", "Siegen", "Kreuztal", "Freudenberg", "Plettenberg"];
 
 const RegionSection = () => (
   <section className='bg-gray-50 py-20' id='region'>
@@ -455,14 +462,22 @@ const RegionSection = () => (
       </div>
       <div>
         <h3 className='font-sans text-xl font-semibold text-navy'>Umzugshelden vor Ort in</h3>
-        <ul className='mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3'>
-          {coreCities.map((city) => (
-            <li key={city}>
+        <ul className='mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2'>
+          {CORE_SERVICE_CITIES.map((city) => (
+            <li key={city} className='rounded-lg border border-gray-200 bg-white px-4 py-3'>
               <Link
                 href={`/stadt/${slugify(city)}`}
-                className='block rounded-lg border border-gray-200 bg-white px-4 py-3 font-sans text-sm font-medium text-navy hover:border-primary hover:text-primary'>
-                Umzug {city}
+                className='font-sans text-sm font-semibold text-navy hover:text-primary'>
+                {city}
               </Link>
+              <span className='mt-1 flex flex-col font-body text-sm'>
+                <Link href={`/stadt/${slugify(city)}/umzugsservice`} className='text-primary hover:underline'>
+                  {cityServiceSearchPhrase("umzugsservice", city)}
+                </Link>
+                <Link href={`/stadt/${slugify(city)}/entruempelung`} className='text-primary hover:underline'>
+                  {cityServiceSearchPhrase("entruempelung", city)}
+                </Link>
+              </span>
             </li>
           ))}
         </ul>

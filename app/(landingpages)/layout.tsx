@@ -1,7 +1,9 @@
 import { CheckCircle2, Phone } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import MobileStickyCta from "@/components/leads/MobileStickyCta";
+import { BUSINESS_HOURS } from "@/lib/businessProfile";
 
 const PHONE_HREF = "tel:+4915168567708";
 const PHONE_LABEL = "+49 151 68567708";
@@ -74,6 +76,26 @@ export default function LandingpageLayout({
       </header>
 
       {children}
+
+      {/* Pflichtangaben und Kontakt – Impressum und Datenschutz müssen von jeder Seite erreichbar sein */}
+      <footer className="border-t border-slate-200 bg-slate-50 px-4 py-8 text-sm text-slate-600">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <p className="font-sans font-semibold text-navy">Umzugshelden · Drolshagen</p>
+            <p>
+              <a href={PHONE_HREF} className="hover:text-navy">{PHONE_LABEL}</a>
+              {" · "}
+              {BUSINESS_HOURS.label}
+            </p>
+          </div>
+          <nav aria-label="Rechtliches" className="flex flex-wrap gap-x-5 gap-y-2">
+            <Link href="/" className="hover:text-navy">Startseite</Link>
+            <Link href="/impressum" className="hover:text-navy">Impressum</Link>
+            <Link href="/datenschutz" className="hover:text-navy">Datenschutz</Link>
+            <Link href="/agb" className="hover:text-navy">AGB</Link>
+          </nav>
+        </div>
+      </footer>
 
       <MobileStickyCta phoneHref={PHONE_HREF} />
     </div>

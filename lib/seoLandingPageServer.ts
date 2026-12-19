@@ -6,10 +6,13 @@ import {
   SEO_LANDING_PAGE_COLLECTION,
   seoLandingPageId,
 } from "@/lib/seoLandingPages";
+import { cities } from "@/statics/Lists";
+import type { CityServiceKey } from "@/types/city/CityServicePage";
 import type {
   SeoLandingCampaign,
   SeoLandingPage,
 } from "@/types/landingpage/SeoLandingPage";
+import { slugify } from "@/utils/slugify";
 
 export function serializeSeoLandingCampaign(
   id: string,
@@ -61,6 +64,39 @@ export async function listPublishedSeoLandingPageRecords(): Promise<
     citySlug: String(document.get("citySlug")),
     updatedAt: Number(document.get("updatedAt") || 0),
   }));
+}
+
+/**
+ * Legt eine Keyword-Kampagne an: Der Cron erstellt danach für jeden Ort eine Landingpage
+ * („<Keyword> <Ort>“), die erst nach Freigabe veröffentlicht wird.
+ */
+export async function createSeoLandingCampaignRecord(ownerId: string, keyword: string, serviceKey: CityServiceKey) {
+  const keywordSlug = slugify(keyword);
+  if (!keywordSlug) throw new Error("Das Keyword ergibt keine gültige URL.");
+  const now = Date.now();
+  const data = {
+    ownerId,
+    keyword,
+    keywordSlug,
+    serviceKey,
+    stage: "research",
+    published: false,
+    cities,
+    pendingCities: cities,
+    cityCount: cities.length,
+    completedCities: 0,
+    warnings: [],
+    retryCount: 0,
+    failureCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    await seoLandingCampaignReference(keywordSlug).create(data);
+  } catch {
+    throw new Error(`Für das Keyword „${keyword}“ existiert bereits eine Kampagne.`);
+  }
+  return serializeSeoLandingCampaign(keywordSlug, data);
 }
 
 export function seoLandingCampaignReference(campaignId: string) {

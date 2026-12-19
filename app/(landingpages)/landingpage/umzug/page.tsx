@@ -1,6 +1,9 @@
 import { LANDING_PAGE_ROBOTS } from "@/lib/landingPageSettings";
-import type { Review } from "@/lib/reviewSettings";
-import { getPublicReviewSettings } from "@/lib/reviewSettingsServer";
+import type { ReviewSettings } from "@/lib/reviewSettings";
+import {
+  getPublicGoogleRating,
+  getPublicReviewSettings,
+} from "@/lib/reviewSettingsServer";
 import type { Metadata } from "next";
 import UmzugLandingPage from "./_components/UmzugLandingPage";
 
@@ -15,9 +18,9 @@ export const metadata: Metadata = {
   robots: LANDING_PAGE_ROBOTS,
 };
 
-async function loadReviews(): Promise<Review[] | undefined> {
+async function loadReviewSettings(): Promise<ReviewSettings | undefined> {
   try {
-    return (await getPublicReviewSettings()).reviews;
+    return await getPublicReviewSettings();
   } catch (error) {
     // Ohne Bewertungen statisch ausliefern; das Karussell lädt sie dann im Browser nach.
     console.error("Bewertungen für die Umzug-Landingpage nicht verfügbar:", error);
@@ -26,5 +29,12 @@ async function loadReviews(): Promise<Review[] | undefined> {
 }
 
 export default async function UmzugLandingpageRoute() {
-  return <UmzugLandingPage reviews={await loadReviews()} />;
+  const settings = await loadReviewSettings();
+  const googleRating = await getPublicGoogleRating(settings);
+  return (
+    <UmzugLandingPage
+      reviews={settings?.reviews}
+      googleRating={googleRating}
+    />
+  );
 }

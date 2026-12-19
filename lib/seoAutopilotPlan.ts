@@ -30,11 +30,36 @@ const tokens = (value: string) => new Set(normalize(value).split(/[^a-z0-9]+/u).
 
 /** Deckt das Keyword einer Seite die Suchanfrage weitgehend ab? */
 export function keywordCovers(keyword: string, query: string) {
+  return keywordMatchScore(keyword, query) > 0;
+}
+
+/**
+ * Wie genau passt das Keyword einer Seite zur Anfrage? 0 = deckt sie nicht ab, sonst Anteil der
+ * Keyword-Wörter, die in der Anfrage vorkommen (spezifischere Seite gewinnt: „Entrümpelung Siegen“
+ * schlägt „Umzug und Entrümpelung Siegen“ bei „entrümpelung siegen“).
+ */
+export function keywordMatchScore(keyword: string, query: string) {
   const keywordTokens = tokens(keyword);
   const queryTokens = tokens(query);
-  if (!keywordTokens.size || !queryTokens.size) return false;
-  const shared = [...queryTokens].filter((token) => [...keywordTokens].some((word) => word.startsWith(token) || token.startsWith(word))).length;
-  return shared / queryTokens.size >= 0.75;
+  if (!keywordTokens.size || !queryTokens.size) return 0;
+  const matches = (left: string, right: string) => left.startsWith(right) || right.startsWith(left);
+  const shared = [...queryTokens].filter((token) => [...keywordTokens].some((word) => matches(word, token))).length;
+  if (shared / queryTokens.size < 0.75) return 0;
+  return [...keywordTokens].filter((word) => [...queryTokens].some((token) => matches(word, token))).length / keywordTokens.size;
+}
+
+/** Seite, deren Ziel-Keyword die Anfrage am genauesten abdeckt. */
+export function bestPageForQuery<T extends { keyword: string }>(query: string, pages: T[]): T | null {
+  let best: T | null = null;
+  let bestScore = 0;
+  pages.forEach((page) => {
+    const score = page.keyword ? keywordMatchScore(page.keyword, query) : 0;
+    if (score > bestScore) {
+      best = page;
+      bestScore = score;
+    }
+  });
+  return best;
 }
 
 function groupByQuery(rows: QueryPageRow[]) {

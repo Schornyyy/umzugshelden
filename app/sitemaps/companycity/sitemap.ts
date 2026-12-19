@@ -1,7 +1,10 @@
 
 import { cities, getServices } from "@/statics/Lists";
 import { slugify } from "@/utils/slugify";
-import { CITY_SERVICE_CONTENT_LAST_MODIFIED } from "@/lib/cityServiceSeo";
+import {
+  CITY_SERVICE_CONTENT_LAST_MODIFIED,
+  cityContentModifiedDate,
+} from "@/lib/cityServiceSeo";
 import {
   getPublicCityLandingSitemapRecords,
   getPublicCityServiceSitemapRecords,
@@ -46,9 +49,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       createEntry(
         cityPath,
         0.8,
-        storedPage?.updatedAt
-          ? new Date(storedPage.updatedAt)
-          : CITY_SERVICE_CONTENT_LAST_MODIFIED,
+        cityContentModifiedDate(storedPage?.updatedAt),
       ),
     ];
   });
@@ -62,9 +63,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         createEntry(
           `${cityPath}/${service}`,
           0.7,
-          storedPage?.updatedAt
-            ? new Date(storedPage.updatedAt)
-            : CITY_SERVICE_CONTENT_LAST_MODIFIED,
+          cityContentModifiedDate(storedPage?.updatedAt),
         ),
       ];
     });

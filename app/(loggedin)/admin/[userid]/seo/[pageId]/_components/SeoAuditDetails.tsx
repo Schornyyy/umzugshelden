@@ -4,6 +4,7 @@ import { SEO_PRIORITY_STYLES } from "@/lib/seoCenterLabels";
 import type { SeoCenterAudit, SeoFixType } from "@/types/seo/SeoCenter";
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
+import { formatDecimal, formatNumber } from "../../_components/SeoUi";
 import SeoCompetitorReport from "./SeoCompetitorReport";
 
 const FIX_LABELS: Record<SeoFixType, string> = {
@@ -59,6 +60,62 @@ function MetricsComparison({ audit }: { audit: SeoCenterAudit }) {
   );
 }
 
+/** Suchanfragen aus der Search Console, auf die Analyse und Umbau ausgerichtet wurden. */
+function SearchQueries({ queries }: { queries: NonNullable<SeoCenterAudit["searchQueries"]> }) {
+  return (
+    <Card title='Echte Suchanfragen (Search Console, 28 Tage)'>
+      <p className='text-xs text-slate-500'>Diese Anfragen sind in die Analyse und den Umbau eingeflossen – Kaufabsicht zuerst.</p>
+      <table className='mt-2 w-full text-sm'>
+        <thead className='text-xs uppercase text-slate-500'>
+          <tr><th className='py-1 text-left'>Anfrage</th><th className='py-1 text-right'>Impr.</th><th className='py-1 text-right'>Klicks</th><th className='py-1 text-right'>Ø Pos.</th></tr>
+        </thead>
+        <tbody className='divide-y divide-slate-100'>
+          {queries.map((entry) => (
+            <tr key={entry.query}>
+              <td className='py-1.5'>
+                {entry.query}
+                {entry.intent === "money" && <span className='ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-800'>Kaufabsicht</span>}
+                {!entry.matchesKeyword && <span className='ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600' title='Google zeigt die Seite dafür, das Ziel-Keyword deckt die Anfrage aber nicht ab'>Nebenthema</span>}
+                {entry.otherPagePath && <span className='block truncate text-xs text-amber-700' title={entry.otherPagePath}>rankt bisher mit {entry.otherPagePath}</span>}
+              </td>
+              <td className='py-1.5 text-right'>{formatNumber(entry.impressions)}</td>
+              <td className='py-1.5 text-right'>{formatNumber(entry.clicks)}</td>
+              <td className='py-1.5 text-right'>{entry.position === null ? "–" : formatDecimal(entry.position)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+/** Haupt- und Nebenkeywords mit Suchvolumen (Keyword-Recherche), die in den Umbau eingeflossen sind. */
+function ResearchKeywords({ keywords }: { keywords: NonNullable<SeoCenterAudit["researchKeywords"]> }) {
+  return (
+    <Card title='Keywords mit Suchvolumen (Google Ads)'>
+      <p className='text-xs text-slate-500'>Haupt- und Nebenkeywords dieser Seite mit echter Nachfrage im Ort – Nebenkeywords werden als Abschnitt oder im Text aufgegriffen.</p>
+      <table className='mt-2 w-full text-sm'>
+        <thead className='text-xs uppercase text-slate-500'>
+          <tr><th className='py-1 text-left'>Keyword</th><th className='py-1 text-right'>Suchen/Monat</th><th className='py-1 text-right'>CPC</th><th className='py-1 text-right'>Position</th></tr>
+        </thead>
+        <tbody className='divide-y divide-slate-100'>
+          {keywords.map((entry) => (
+            <tr key={entry.keyword}>
+              <td className='py-1.5'>
+                {entry.keyword}
+                {!entry.exact && <span className='ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800'>Nebenkeyword</span>}
+              </td>
+              <td className='py-1.5 text-right'>{entry.volume === null ? "< 10" : formatNumber(entry.volume)}</td>
+              <td className='py-1.5 text-right'>{entry.cpc === null ? "–" : `${entry.cpc.toLocaleString("de-DE", { minimumFractionDigits: 2 })} €`}</td>
+              <td className='py-1.5 text-right'>{entry.position === null ? "–" : formatDecimal(entry.position)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
 export default function SeoAuditDetails({ audit }: { audit: SeoCenterAudit }) {
   const { report } = audit;
   return (
@@ -84,6 +141,13 @@ export default function SeoAuditDetails({ audit }: { audit: SeoCenterAudit }) {
         </ul>
         <p className='mt-3 text-xs text-slate-500'>Empfohlene H1: „{report.recommendedH1}“</p>
       </Card>
+
+      {((audit.searchQueries?.length ?? 0) > 0 || (audit.researchKeywords?.length ?? 0) > 0) && (
+        <div className='grid gap-4 lg:grid-cols-2'>
+          {audit.searchQueries && audit.searchQueries.length > 0 && <SearchQueries queries={audit.searchQueries} />}
+          {audit.researchKeywords && audit.researchKeywords.length > 0 && <ResearchKeywords keywords={audit.researchKeywords} />}
+        </div>
+      )}
 
       <div className='grid gap-4 lg:grid-cols-2'>
         <Card title={`Google Top 10 für „${audit.keyword}“ (${audit.locationName})`}>

@@ -4,8 +4,21 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import JsonLd from "@/components/JsonLd";
+import { collectionPageGraph } from "@/lib/structuredData";
 import { cities, SERVICE_RADIUS_KM } from "@/statics/Lists";
 import { slugify } from "@/utils/slugify";
+
+const STADT_SCHEMA = collectionPageGraph({
+  path: "/stadt",
+  name: "Umzugsservice im Kreis Olpe und Umgebung",
+  description: `Lokale Seiten der Umzugshelden für ${cities.length} Städte und Gemeinden.`,
+  breadcrumbs: [
+    { name: "Startseite", path: "/" },
+    { name: "Städte", path: "/stadt" },
+  ],
+  items: cities.map((city) => ({ name: city, path: `/stadt/${slugify(city)}` })),
+});
 
 const Page = () => {
   const [query, setQuery] = useState("");
@@ -15,6 +28,7 @@ const Page = () => {
 
   return (
     <div className="flex flex-col">
+      <JsonLd graph={STADT_SCHEMA} />
       {/* Hero */}
       <section className="bg-navy py-20">
         <div className="container mx-auto px-4 text-center flex flex-col gap-6 items-center">
@@ -23,8 +37,8 @@ const Page = () => {
             <span className="text-primary">Kreis Olpe</span> und Umgebung
           </h1>
           <p className="font-body text-gray-300 text-lg max-w-2xl">
-            Finden Sie Ihren lokalen Umzugsservice � wir sind in{" "}
-            {cities.length} St�dten und Gemeinden im Einsatz.
+            Finden Sie Ihren lokalen Umzugsservice – wir sind in{" "}
+            {cities.length} Städten und Gemeinden im Einsatz.
           </p>
           <Link href="/#anfrage">
             <Button className="font-sans bg-primary hover:bg-primary/90 text-white px-8 py-4 rounded font-semibold text-base">
@@ -42,7 +56,7 @@ const Page = () => {
           </h2>
           <div className="flex gap-3">
             <Input
-              placeholder="Stadt eingeben (z.B. Olpe, Attendorn�)"
+              placeholder="Stadt eingeben (z.B. Olpe, Attendorn …)"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="h-12 font-body"
@@ -52,7 +66,7 @@ const Page = () => {
                 variant="outline"
                 onClick={() => setQuery("")}
                 className="font-sans h-12 px-4 border-primary text-primary hover:bg-primary/10">
-                Zur�cksetzen
+                Zurücksetzen
               </Button>
             )}
           </div>
@@ -69,7 +83,7 @@ const Page = () => {
           ) : (
             <>
               <p className="font-body text-gray-500 text-sm mb-6 text-center">
-                {filtered.length} {filtered.length === 1 ? "Stadt" : "St�dte"} gefunden
+                {filtered.length} {filtered.length === 1 ? "Stadt" : "Städte"} gefunden
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {filtered.map((city) => (
@@ -97,13 +111,13 @@ const Page = () => {
           <div className="font-body text-gray-600 leading-relaxed space-y-4">
             <p>
               Die <strong className="text-navy">Umzugshelden</strong> sind Ihr
-              zuverl�ssiger Partner f�r Umz�ge, Anstricharbeiten und
-              M�belmontage im Kreis Olpe und einem Umkreis von {SERVICE_RADIUS_KM} km.
-              Egal ob Olpe, Attendorn, Drolshagen oder Siegen � wir sind
-              schnell und zuverl�ssig vor Ort.
+              zuverlässiger Partner für Umzüge, Anstricharbeiten und
+              Möbelmontage im Kreis Olpe und einem Umkreis von {SERVICE_RADIUS_KM} km.
+              Egal ob Olpe, Attendorn, Drolshagen oder Siegen – wir sind
+              schnell und zuverlässig vor Ort.
             </p>
             <p>
-              Nutzen Sie unsere Stadtseiten, um sich �ber unsere Leistungen
+              Nutzen Sie unsere Stadtseiten, um sich über unsere Leistungen
               in Ihrer Gemeinde zu informieren und ein kostenloses Angebot
               anzufordern.
             </p>

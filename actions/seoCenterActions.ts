@@ -19,8 +19,12 @@ import {
 } from "@/lib/seoCenterRun";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { getSeoKeywordReport } from "@/lib/seoCenterKeywords";
+import { readSeoKeywordResearch, refreshSeoKeywordResearch } from "@/lib/seoKeywordResearch";
+import { createSeoLandingCampaignRecord } from "@/lib/seoLandingPageServer";
+import { CITY_SERVICE_KEYS } from "@/types/city/CityServicePage";
+import type { SeoKeywordResearch } from "@/types/seo/SeoKeywordResearch";
 import { isMoneyPage } from "@/lib/seoIntent";
-import { checkSeoMoneyRanks, improveSeoMoneyPage, previewSeoMoneyCandidates, readSeoMoneyLoop, runSeoMoneyLoop, saveSeoMoneyLoopSettings, updateSeoMoneyChange } from "@/lib/seoMoneyLoop";
+import { checkSeoMoneyRanks, improveSeoMoneyPage, trackSeoMoneyChanges, previewSeoMoneyCandidates, readSeoMoneyLoop, runSeoMoneyLoop, saveSeoMoneyLoopSettings, updateSeoMoneyChange } from "@/lib/seoMoneyLoop";
 import type { MoneyCandidate } from "@/lib/seoMoneyLoopPlan";
 import type { SeoMoneyLoopState } from "@/types/seo/SeoMoneyLoop";
 import type {
@@ -107,6 +111,8 @@ export async function startSeoAnalysis(input: z.infer<typeof startSchema>): Prom
 
 const applyRunSchema = authSchema.extend({
   pageIds: z.array(z.string().trim().min(1).max(100)).min(1, "Bitte mindestens eine Seite auswählen.").max(2_000),
+  /** Jede Seite neu analysieren – auch wenn die letzte Analyse schon umgesetzt ist. */
+  forceAudit: z.boolean().optional(),
 });
 
 /** Analysiert die ausgewählten Seiten und setzt die KI-Vorschläge automatisch um. */
@@ -117,7 +123,13 @@ export async function startSeoApply(input: z.infer<typeof applyRunSchema>): Prom
     if (!pages.length) throw new Error("Keine automatisch änderbaren Seiten ausgewählt.");
     if ((await seoAutopilotReference(parsed.ownerId).get()).get("status") === "running") throw new Error("Der Autopilot läuft – bitte erst stoppen.");
     // Läuft schon eine Umsetzung, werden die Seiten hinten angehängt
-    const { added } = await enqueueSeoApply(parsed.ownerId, [...pages].sort((left, right) => Number(isMoneyPage(right)) - Number(isMoneyPage(left))).map((page) => page.id));
+    const { added } = await enqueueSeoApply(
+      parsed.ownerId,
+      [...pages].sort((left, right) => Number(isMoneyPage(right)) - Number(isMoneyPage(left))).map((page) => page.id),
+      { forceAudit: parsed.forceAudit },
+    );
+    // Money Pages bekommen Ausgangswerte für die Erfolgskontrolle der Money-Page-Automatik
+    if (added) await trackSeoMoneyChanges(parsed.ownerId, pages, "im Seiten-Tab zur Verbesserung ausgewählt");
     return added;
   });
 }
@@ -135,6 +147,32 @@ export async function getSeoKeywordsAction(input: z.infer<typeof performanceSche
   return guarded(input, performanceSchema, "Keywords konnten nicht geladen werden.", (parsed: z.infer<typeof performanceSchema>) =>
     getSeoKeywordReport(parsed.ownerId, { force: parsed.force }),
   );
+}
+
+/** Gespeicherte Keyword-Recherche (Suchvolumen je Leistung und Ort). */
+export async function getSeoKeywordResearchAction(input: z.infer<typeof authSchema>): Promise<ActionResult<SeoKeywordResearch | null>> {
+  return guarded(input, authSchema, "Keyword-Recherche konnte nicht geladen werden.", (parsed: z.infer<typeof authSchema>) => readSeoKeywordResearch(parsed.ownerId));
+}
+
+/** Recherche neu ausführen: Suchvolumen aller Leistungen × Orte plus neue Ideen (ca. 0,30–0,40 $ DataForSEO). */
+export async function refreshSeoKeywordResearchAction(input: z.infer<typeof authSchema>): Promise<ActionResult<SeoKeywordResearch>> {
+  return guarded(input, authSchema, "Keyword-Recherche fehlgeschlagen.", (parsed: z.infer<typeof authSchema>) => refreshSeoKeywordResearch(parsed.ownerId));
+}
+
+const landingTopicSchema = authSchema.extend({
+  /** Admin-Konto (URL), unter dem der Landingpage-Admin Kampagnen führt und freigibt. */
+  accountId: z.string().trim().min(1).max(200),
+  keyword: z.string().trim().min(3).max(80),
+  serviceKey: z.enum(CITY_SERVICE_KEYS),
+});
+
+/** Neues Thema aus der Recherche: Landingpage-Kampagne für alle Orte anlegen (Seiten werden erst nach Freigabe veröffentlicht). */
+export async function createSeoLandingTopicAction(input: z.infer<typeof landingTopicSchema>): Promise<ActionResult<{ keyword: string; cityCount: number }>> {
+  return guarded(input, landingTopicSchema, "Landingpages konnten nicht angelegt werden.", async (parsed: z.infer<typeof landingTopicSchema>) => {
+    if (!(await authorizeAdminIdToken(parsed.token, parsed.accountId))) throw new Error("Keine Berechtigung für dieses Konto.");
+    const campaign = await createSeoLandingCampaignRecord(parsed.accountId, parsed.keyword, parsed.serviceKey);
+    return { keyword: campaign.keyword, cityCount: campaign.cityCount };
+  });
 }
 
 export async function setSeoRunRunning(input: z.infer<typeof authSchema> & { running: boolean }) {

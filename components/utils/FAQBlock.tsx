@@ -2,6 +2,7 @@ import SemanticHeading from "@/components/SemanticHeading";
 import { FAQType } from "@/types/utils/FAQType";
 import React from "react";
 import { renderInlineMarkdown } from "@/components/utils/InlineMarkdownText";
+import { plainText } from "@/lib/structuredData";
 import {
   Accordion,
   AccordionContent,
@@ -26,10 +27,10 @@ const FAQBlock = ({
     "@type": "FAQPage",
     mainEntity: faqs.map((faq) => ({
       "@type": "Question",
-      name: faq.question,
+      name: plainText(faq.question),
       acceptedAnswer: {
         "@type": "Answer",
-        text: faq.answer,
+        text: plainText(faq.answer),
       },
     })),
   };

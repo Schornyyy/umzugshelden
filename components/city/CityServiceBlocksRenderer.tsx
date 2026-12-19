@@ -9,11 +9,11 @@ import SemanticHeading from "@/components/SemanticHeading";
 import { Button } from "@/components/ui/button";
 import FAQBlock from "@/components/utils/FAQBlock";
 import { renderInlineMarkdown } from "@/components/utils/InlineMarkdownText";
+import { getDefaultCityServiceSummary } from "@/lib/cityServiceDefaults";
 import {
-  getDefaultCityServiceName,
-  getDefaultCityServiceSummary,
-} from "@/lib/cityServiceDefaults";
-import type { CityServiceSeoContent } from "@/lib/cityServiceSeo";
+  cityServiceSearchPhrase,
+  type CityServiceSeoContent,
+} from "@/lib/cityServiceSeo";
 import {
   resolveCityServiceText,
   type CityServiceTemplateContext,
@@ -25,7 +25,7 @@ import {
   type CityServiceKey,
 } from "@/types/city/CityServicePage";
 import type { FAQType } from "@/types/utils/FAQType";
-import type { Review } from "@/lib/reviewSettings";
+import type { GoogleRating, Review } from "@/lib/reviewSettings";
 import { slugify } from "@/utils/slugify";
 import {
   CheckIcon,
@@ -48,6 +48,8 @@ type Props = {
   editorMode?: boolean;
   selectedBlockId?: string | null;
   reviews?: Review[];
+  /** Gesamtwertung im Google-Profil, sichtbar über den Bewertungen. */
+  googleRating?: GoogleRating | null;
   renderFaqSchema?: boolean;
   /**
    * Seiten, deren Ziel Anfragen sind: kurzes Rückruf-Formular im Hero und
@@ -275,6 +277,7 @@ export default function CityServiceBlocksRenderer({
   editorMode = false,
   selectedBlockId,
   reviews,
+  googleRating,
   renderFaqSchema = true,
   leadFocus,
   serviceSummaries,
@@ -837,7 +840,7 @@ export default function CityServiceBlocksRenderer({
                             />
                             <span className='font-sans font-semibold text-navy'>
                               {serviceKey
-                                ? `${context.service} ${nearby.name}`
+                                ? cityServiceSearchPhrase(serviceKey, nearby.name)
                                 : `Umzugshelden ${nearby.name}`}
                             </span>
                           </span>
@@ -876,7 +879,7 @@ export default function CityServiceBlocksRenderer({
                           href={`/stadt/${encodeURIComponent(citySlug)}/${key}`}
                           className='inline-flex items-center gap-2 rounded border border-gray-100 bg-white px-4 py-2 font-sans text-sm font-semibold text-navy shadow-sm transition-all hover:border-primary/40 hover:shadow-md'>
                           <CheckIcon className='text-primary' size={16} />
-                          {getDefaultCityServiceName(key)} in {cityName}
+                          {cityServiceSearchPhrase(key, cityName)}
                         </Link>
                       </li>
                     ))}
@@ -956,7 +959,7 @@ export default function CityServiceBlocksRenderer({
             return (
               // Seitenweiter Baustein (überall dieselben Bewertungen) – für den Duplikat-Check markiert
               <div key={block.id} data-sitewide='true'>
-                <ReviewCarousel initialReviews={reviews} />
+                <ReviewCarousel initialReviews={reviews} googleRating={googleRating} />
               </div>
             );
           }
@@ -1245,7 +1248,11 @@ export default function CityServiceBlocksRenderer({
                           />
                           <div className='flex flex-1 flex-col gap-3 p-6'>
                             <h3 className='font-sans text-xl font-semibold text-navy'>
-                              {service.name}
+                              <Link
+                                href={`/stadt/${encodeURIComponent(citySlug)}/${key}`}
+                                className='hover:text-primary'>
+                                {cityServiceSearchPhrase(key, cityName)}
+                              </Link>
                             </h3>
                             <p className='flex-1 font-body text-sm leading-relaxed text-gray-600'>
                               {serviceSummaries?.[key] ?? service.description}

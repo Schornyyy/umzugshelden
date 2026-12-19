@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authorizeCronRequest } from "@/lib/adminApiAuth";
 import { restartWeeklyAutopilot, runManualContentStep, runSeoAutopilotStep, seoAutopilotReference } from "@/lib/seoAutopilot";
 import { runRankTracking, runSeoStep, seoRunReference } from "@/lib/seoCenterRun";
+import { refreshDueKeywordResearch } from "@/lib/seoKeywordResearch";
 import { runSeoMoneyLoop } from "@/lib/seoMoneyLoop";
 
 export const runtime = "nodejs";
@@ -66,6 +67,12 @@ export async function GET(request: Request) {
     if (await restartWeeklyAutopilot(ownerId)) {
       return NextResponse.json({ success: true, mode: "autopilot", messages: ["Wöchentlicher Autopilot gestartet."] });
     }
+    // Einmal im Monat neue Keywords und Suchvolumen recherchieren (Grundlage für Chancen und Automatik)
+    const research = await refreshDueKeywordResearch(ownerId).catch((error: unknown) => {
+      console.warn("SEO cron: Keyword-Recherche fehlgeschlagen", error instanceof Error ? error.message : error);
+      return null;
+    });
+    if (research) return NextResponse.json({ success: true, mode: "keyword-research", messages: [research] });
     const moneyLoop = await runSeoMoneyLoop(ownerId);
     if (moneyLoop) return NextResponse.json({ success: true, mode: "money-loop", ...moneyLoop });
     return NextResponse.json({ success: true, mode: "rank-tracking", ...(await runRankTracking(ownerId, deadlineAt)) });

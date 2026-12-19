@@ -2,6 +2,7 @@ import { Separator } from "@/components/ui/separator";
 import { ClockIcon, MailIcon, PhoneIcon } from "lucide-react";
 import Link from "next/link";
 import React from "react";
+import { BUSINESS_HOURS } from "@/lib/businessProfile";
 
 const Footer = () => {
   return (
@@ -192,8 +193,7 @@ const Footer = () => {
               />
               <div className='flex flex-col'>
                 <p>Öffnungszeiten:</p>
-                <p>Mo. – Fr.: 08:00 – 18:00</p>
-                <p>Sa.: 09:00 – 15:00</p>
+                <p>{BUSINESS_HOURS.label}</p>
               </div>
             </div>
           </div>

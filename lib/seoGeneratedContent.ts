@@ -4,6 +4,9 @@ import { z } from "zod";
 import { generateGeminiJson } from "@/lib/gemini";
 import type { GenerationPage } from "@/lib/generationPagePolicy";
 import type { CityServiceBlock } from "@/types/city/CityServicePage";
+import { truncateAtWord } from "@/lib/textTruncate";
+
+export { trimDanglingTail, truncateAtWord } from "@/lib/textTruncate";
 
 /**
  * Gemeinsame Bausteine der KI-Content-Pipelines (Blog & SEO-Landingpages):
@@ -84,17 +87,6 @@ export type AuditedLink = z.infer<typeof linkAuditSchema>["links"][number];
 
 type WithSections = { sections: GeneratedSection[] };
 
-/** Kürzt Text auf `maxLength` Zeichen an der letzten Wortgrenze. */
-export function truncateAtWord(value: string, maxLength: number): string {
-  const text = value.trim();
-  if (text.length <= maxLength) return text;
-  const cut = text.slice(0, maxLength + 1);
-  const boundary = cut.lastIndexOf(" ");
-  return (boundary > maxLength * 0.6 ? cut.slice(0, boundary) : text.slice(0, maxLength))
-    // Keine hängenden Trenner wie „|“ oder „–“ am Ende eines gekürzten Titels
-    .replace(/[\s,;:–—|·/&-]+$/u, "")
-    .trim();
-}
 
 /**
  * SEO-Textfeld, das zu lange KI-Antworten kürzt statt sie zu verwerfen.

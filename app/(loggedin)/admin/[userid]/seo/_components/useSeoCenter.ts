@@ -143,8 +143,12 @@ export function useSeoCenter() {
       }),
     start: (pageType: SeoPageType | "all", onlyUnaudited: boolean) =>
       act("start", (token) => startSeoAnalysis({ token, ownerId, pageType, onlyUnaudited }), () => void drive()),
-    startApply: (pageIds: string[]) =>
-      act("apply", (token) => startSeoApply({ token, ownerId, pageIds }), () => void drive()),
+    startApply: (pageIds: string[], forceAudit = false) =>
+      act("apply", (token) => startSeoApply({ token, ownerId, pageIds, forceAudit }), (result) => {
+        const added = "data" in result ? Number(result.data) : 0;
+        setMessage(added ? `${added === 1 ? "1 Seite wird" : `${added} Seiten werden`} analysiert und verbessert – den Fortschritt zeigt die Leiste oben.` : "Die Seiten sind bereits in Arbeit.");
+        if (!driving) void drive();
+      }),
     refreshSummary: () => act("summary", (token) => refreshSeoSiteSummary({ token, ownerId })),
     saveKeyword: (pageId: string, keyword: string) =>
       act("keyword", (token) => setSeoPageKeyword({ token, ownerId, pageId, keyword })),

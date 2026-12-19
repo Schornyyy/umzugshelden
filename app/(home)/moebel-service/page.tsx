@@ -1,3 +1,4 @@
+import CoreCityServiceLinks from "@/components/city/CoreCityServiceLinks";
 import { Button } from "@/components/ui/button";
 import ContactForm from "@/components/ContactForm";
 import FAQBlock from "@/components/utils/FAQBlock";
@@ -172,6 +173,15 @@ const page = () => {
         serviceType='Möbelmontage und Möbeldemontage'
         description='Professioneller Möbel Ab- und Aufbauservice im Kreis Olpe für IKEA-Möbel, Küchen, Schrankwände und Büromöbel.'
         path='/moebel-service'
+        region='Kreis Olpe'
+        image='/images/Umzugsunternhemen_olpe.png'
+        imageAlt='Möbelmontage Umzugshelden'
+        offers={services.map((service) => service.title)}
+        breadcrumbs={[
+          { name: "Startseite", path: "/" },
+          { name: "Möbelmontage", path: "/moebel-service" },
+        ]}
+        faqs={faqs}
       />
       <div className='flex flex-col'>
         <Hero />
@@ -181,9 +191,15 @@ const page = () => {
         <ProcessSection />
         <TipsSection />
         <WhySection />
+        <CoreCityServiceLinks
+          serviceKey='moebel-service'
+          heading='Möbelmontage in Ihrer Nähe'
+          intro='Vom Firmensitz in Drolshagen aus sind wir im Kreis Olpe, im Siegerland und in den angrenzenden Orten im Einsatz. Hier finden Sie Leistungen und Ablauf für Möbelabbau und -aufbau vor Ort.'
+        />
         <FAQBlock
           faqs={faqs}
           title='Häufige Fragen zum Möbel Ab- und Aufbauservice'
+          renderSchema={false}
         />
         <ContactSection />
       </div>

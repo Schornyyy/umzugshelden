@@ -1,5 +1,17 @@
 import CityServiceBlocksRenderer from "@/components/city/CityServiceBlocksRenderer";
+import ServiceSchema from "@/components/ServiceSchema";
+import { pickPageReviews } from "@/lib/cityPageLayout";
 import { buildCityServiceRenderContext } from "@/lib/cityServiceRenderContext";
+import {
+  getCityServiceHeroImage,
+  getResolvedCityServiceFaqs,
+  getResolvedCityServiceOffers,
+} from "@/lib/cityServiceStructuredData";
+import {
+  getPublicGoogleRating,
+  getPublicReviewSettings,
+} from "@/lib/reviewSettingsServer";
+import { getNearbyCities } from "@/statics/Lists";
 import { generationSiteUrl } from "@/lib/generationPagePolicy";
 import { seoLandingPagePath } from "@/lib/seoLandingPages";
 import { getPublishedSeoLandingPage } from "@/lib/seoLandingPageServer";
@@ -47,9 +59,36 @@ export default async function SeoCityLandingPage(props: Props) {
     serviceKey: page.serviceKey,
     primaryKeyword: page.keyword,
   });
+  const reviewSettings = await getPublicReviewSettings();
+  const googleRating = await getPublicGoogleRating(reviewSettings);
+  const path = seoLandingPagePath(page.keywordSlug, page.citySlug);
+  const pageReviews = pickPageReviews(reviewSettings.reviews, `${page.keywordSlug}/${page.citySlug}`);
+  const heroImage = getCityServiceHeroImage(page.blocks, context);
+  const name = `${page.keyword} in ${page.cityName}`;
 
   return (
     <main>
+      <ServiceSchema
+        name={name}
+        serviceType={page.keyword}
+        description={page.metaDescription}
+        path={path}
+        city={page.cityName}
+        region={localSeo.regionName}
+        areaServed={getNearbyCities(page.cityName)
+          .slice(0, 3)
+          .map((city) => city.name)}
+        image={heroImage?.image}
+        imageAlt={heroImage?.imageAlt}
+        offers={getResolvedCityServiceOffers(page.blocks, context)}
+        breadcrumbs={[
+          { name: "Startseite", path: "/" },
+          { name: page.cityName, path: `/stadt/${encodeURIComponent(page.citySlug)}` },
+          { name, path },
+        ]}
+        dateModified={new Date(page.updatedAt || page.createdAt).toISOString()}
+        faqs={getResolvedCityServiceFaqs(page.blocks, context, localSeo)}
+      />
       <CityServiceBlocksRenderer
         blocks={page.blocks}
         cityName={page.cityName}
@@ -57,6 +96,9 @@ export default async function SeoCityLandingPage(props: Props) {
         serviceKey={page.serviceKey}
         context={context}
         localSeo={localSeo}
+        reviews={pageReviews}
+        googleRating={googleRating}
+        renderFaqSchema={false}
         leadFocus={{
           source: `SEO-Landingpage ${page.keyword} – ${page.cityName}`,
           trackingSource: "seo_landingpage",

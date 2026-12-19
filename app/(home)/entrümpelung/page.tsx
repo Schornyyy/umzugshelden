@@ -1,3 +1,4 @@
+import CoreCityServiceLinks from "@/components/city/CoreCityServiceLinks";
 import { Button } from "@/components/ui/button";
 import ContactForm from "@/components/ContactForm";
 import FAQBlock from "@/components/utils/FAQBlock";
@@ -190,6 +191,15 @@ const page = () => {
         serviceType='Entrümpelung und Haushaltsauflösung'
         description='Professionelle Entrümpelung und Haushaltsauflösung im Kreis Olpe mit Wertanrechnung, Entsorgung und besenreiner Übergabe.'
         path='/entr%C3%BCmpelung'
+        region='Kreis Olpe'
+        image='/images/Umzugsunternhemen_olpe.png'
+        imageAlt='Entrümpelung Umzugshelden Olpe'
+        offers={services.map((service) => service.title)}
+        breadcrumbs={[
+          { name: "Startseite", path: "/" },
+          { name: "Entrümpelung", path: "/entr%C3%BCmpelung" },
+        ]}
+        faqs={faqs}
       />
       <div className='flex flex-col'>
         <Hero />
@@ -199,7 +209,12 @@ const page = () => {
         <ProcessSection />
         <DisposalSection />
         <WhySection />
-        <FAQBlock faqs={faqs} title='Häufige Fragen zur Entrümpelung' />
+        <CoreCityServiceLinks
+          serviceKey='entruempelung'
+          heading='Entrümpelung in Ihrer Nähe'
+          intro='Vom Firmensitz in Drolshagen aus sind wir im Kreis Olpe, im Siegerland und in den angrenzenden Orten im Einsatz. Hier finden Sie Leistungen und Ablauf für Entrümpelung und Haushaltsauflösung vor Ort.'
+        />
+        <FAQBlock faqs={faqs} title='Häufige Fragen zur Entrümpelung' renderSchema={false} />
         <ContactSection />
       </div>
     </>

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { DATAFORSEO_MISSING_MESSAGE, isDataForSeoConfigured } from "@/lib/dataForSeo";
+import { dataForSeoUnavailableMessage, isDataForSeoConfigured } from "@/lib/dataForSeo";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { seoAutopilotReference } from "@/lib/seoAutopilot";
 import { listRewriteBackupsSince, undoSeoRewrite } from "@/lib/seoCenterApply";
@@ -10,7 +10,10 @@ import { getSeoPerformance } from "@/lib/seoCenterPerformance";
 import { enqueueSeoApply, runRankTracking, seoRunReference } from "@/lib/seoCenterRun";
 import { evaluateMoneyChange, selectMoneyCandidates, type MoneyCandidate } from "@/lib/seoMoneyLoopPlan";
 import { isMoneyPage } from "@/lib/seoIntent";
-import type { SeoCenterPage, SeoGscTotals } from "@/types/seo/SeoCenter";
+import { readSeoKeywordResearch } from "@/lib/seoKeywordResearch";
+import { researchCities } from "@/lib/seoKeywordResearchPlan";
+import { buildSeoOpportunities } from "@/lib/seoOpportunities";
+import type { SeoCenterPage, SeoGscTotals, SeoKeywordRow } from "@/types/seo/SeoCenter";
 import { DEFAULT_MONEY_LOOP_SETTINGS, type SeoMoneyLoopChange, type SeoMoneyLoopSettings, type SeoMoneyLoopState } from "@/types/seo/SeoMoneyLoop";
 
 const LOOP_COLLECTION = "seoMoneyLoop";
@@ -124,7 +127,7 @@ export async function runSeoMoneyLoop(ownerId: string, options: { force?: boolea
   const force = options.force === true;
   // Ohne DataForSEO kann dieser Server die Seiten nicht analysieren – Tageslauf einem Server mit Zugang überlassen
   if (!isDataForSeoConfigured()) {
-    if (force) throw new Error(DATAFORSEO_MISSING_MESSAGE);
+    if (force) throw new Error(dataForSeoUnavailableMessage());
     return null;
   }
   const [autopilot, run] = await Promise.all([seoAutopilotReference(ownerId).get(), seoRunReference(ownerId).get()]);
@@ -154,7 +157,7 @@ export async function runSeoMoneyLoop(ownerId: string, options: { force?: boolea
   } catch (error) {
     log.push(`Keywords nicht abrufbar – Auswahl nur nach Rankings und Score (${errorText(error)})`);
   }
-  const candidates = selectMoneyCandidates(pages, rows, { limit: state.settings.maxPerDay, blockedPageIds: blocked });
+  const candidates = selectMoneyCandidates(pages, rows, { limit: state.settings.maxPerDay, blockedPageIds: blocked, potential: await potentialByPage(ownerId, pages, rows) });
 
   const startedAt = Date.now();
   if (candidates.length) {
@@ -189,10 +192,48 @@ async function blockedPageIds(ownerId: string, changes: SeoMoneyLoopChange[], ev
   return new Set([...changes.filter((change) => change.verdict === "pending").map((change) => change.pageId), ...recent.map((entry) => entry.pageId)]);
 }
 
+/** Mögliche Mehr-Klicks je Seite – dieselbe Bewertung wie im Tab „Chancen“. */
+async function potentialByPage(ownerId: string, pages: SeoCenterPage[], rows: SeoKeywordRow[]) {
+  const research = await readSeoKeywordResearch(ownerId).catch(() => null);
+  const { opportunities } = buildSeoOpportunities({ pages, keywordRows: rows, research, cities: researchCities(pages) });
+  return new Map(opportunities.filter((entry) => entry.pageId).map((entry) => [entry.pageId!, { clicks: entry.potentialClicks, reason: entry.summary }]));
+}
+
 /** Vorschau: welche Money Pages die Automatik als Nächstes überarbeiten würde (zwischengespeicherte Daten). */
 export async function previewSeoMoneyCandidates(ownerId: string): Promise<MoneyCandidate[]> {
   const [state, pages, report] = await Promise.all([readSeoMoneyLoop(ownerId), listSeoPages(ownerId), getSeoKeywordReport(ownerId).catch(() => null)]);
-  return selectMoneyCandidates(pages, report?.rows ?? [], { limit: 15, blockedPageIds: await blockedPageIds(ownerId, state.changes, state.settings.evaluateAfterDays) });
+  const rows = report?.rows ?? [];
+  return selectMoneyCandidates(pages, rows, {
+    limit: 15,
+    blockedPageIds: await blockedPageIds(ownerId, state.changes, state.settings.evaluateAfterDays),
+    potential: await potentialByPage(ownerId, pages, rows),
+  });
+}
+
+/**
+ * Von Hand überarbeitete Money Pages in die Erfolgskontrolle aufnehmen (Ausgangswerte von jetzt).
+ * Eine noch offene Kontrolle derselben Seite wird beendet – ihr Vergleich wäre nicht mehr aussagekräftig.
+ */
+export async function trackSeoMoneyChanges(ownerId: string, pages: SeoCenterPage[], reason: string) {
+  const money = pages.filter((page) => isMoneyPage(page));
+  if (!money.length) return;
+  const state = await readSeoMoneyLoop(ownerId);
+  const startedAt = Date.now();
+  const ids = new Set(money.map((page) => page.id));
+  const previous = state.changes.map((change) =>
+    change.verdict === "pending" && ids.has(change.pageId) ? { ...change, verdict: "unchanged" as const, evaluatedAt: startedAt, detail: "vor der Bewertung erneut überarbeitet" } : change,
+  );
+  const label = money.length === 1 ? money[0].path : `${money.length} Money Pages`;
+  await seoMoneyLoopReference(ownerId).set(
+    JSON.parse(
+      JSON.stringify({
+        ownerId,
+        changes: [...money.map((page) => newChange(page, reason, startedAt)), ...previous].slice(0, MAX_CHANGES),
+        log: [{ at: startedAt, message: `${label}: von Hand zur Überarbeitung eingereiht (${reason})` }, ...state.log].slice(0, MAX_LOG),
+      }),
+    ),
+    { merge: true },
+  );
 }
 
 /** Eine Money Page sofort überarbeiten (mit Ausgangswerten für die Erfolgskontrolle). */
@@ -205,18 +246,7 @@ export async function improveSeoMoneyPage(ownerId: string, pageId: string, reaso
   if (autopilot.get("status") === "running") throw new Error("Der Autopilot läuft – bitte abwarten oder stoppen.");
   const { added } = await enqueueSeoApply(ownerId, [page.id], { forceAudit: true });
   if (!added) throw new Error(`${page.path} wird bereits überarbeitet.`);
-  const state = await readSeoMoneyLoop(ownerId);
-  const startedAt = Date.now();
-  await seoMoneyLoopReference(ownerId).set(
-    JSON.parse(
-      JSON.stringify({
-        ownerId,
-        changes: [newChange(page, reason, startedAt), ...state.changes].slice(0, MAX_CHANGES),
-        log: [{ at: startedAt, message: `${page.path}: von Hand zur Überarbeitung eingereiht (${reason})` }, ...state.log].slice(0, MAX_LOG),
-      }),
-    ),
-    { merge: true },
-  );
+  await trackSeoMoneyChanges(ownerId, [page], reason);
   return readSeoMoneyLoop(ownerId);
 }
 
@@ -253,7 +283,7 @@ export async function updateSeoMoneyChange(ownerId: string, target: { pageId: st
 
 /** Rankings der Money Pages sofort prüfen (die am längsten nicht geprüften zuerst). */
 export async function checkSeoMoneyRanks(ownerId: string, deadlineAt: number) {
-  if (!isDataForSeoConfigured()) throw new Error(DATAFORSEO_MISSING_MESSAGE);
+  if (!isDataForSeoConfigured()) throw new Error(dataForSeoUnavailableMessage());
   return runRankTracking(ownerId, deadlineAt, { moneyOnly: true, ignoreInterval: true });
 }
 

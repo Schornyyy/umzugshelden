@@ -3,7 +3,13 @@
 import { ReviewCarouselContent } from "@/components/reviews/ReviewCarousel";
 import { Button } from "@/components/ui/button";
 import { auth } from "@/config/firebase";
-import { reviewSettingsSchema, type Review } from "@/lib/reviewSettings";
+import { GOOGLE_BUSINESS_PROFILE_URL } from "@/lib/businessProfile";
+import {
+  googleRatingOf,
+  reviewSettingsSchema,
+  type GoogleRating,
+  type Review,
+} from "@/lib/reviewSettings";
 import { useCompanyData } from "@/provider/CompanyDataProvider";
 import { ArrowDown, ArrowUp, LoaderCircle, Plus, Save, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -13,6 +19,7 @@ const inputClass = "w-full rounded border border-slate-300 bg-white px-3 py-2 te
 export default function ReviewsPage() {
   const { companyData } = useCompanyData();
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [google, setGoogle] = useState<GoogleRating>(() => googleRatingOf({}));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -27,7 +34,9 @@ export default function ReviewsPage() {
       try {
         const response = await fetch("/api/page-builder/reviews", { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Bewertungen konnten nicht geladen werden.");
-        setReviews(reviewSettingsSchema.parse(await response.json()).reviews);
+        const settings = reviewSettingsSchema.parse(await response.json());
+        setReviews(settings.reviews);
+        setGoogle(googleRatingOf(settings));
       } catch (error) {
         if (controller.signal.aborted) return;
         console.error("Bewertungen laden fehlgeschlagen:", error);
@@ -46,6 +55,12 @@ export default function ReviewsPage() {
     setError("");
   }
 
+  function updateGoogle(next: Partial<GoogleRating>) {
+    setGoogle((current) => ({ ...current, ...next }));
+    setSaved(false);
+    setError("");
+  }
+
   function move(index: number, direction: -1 | 1) {
     const next = [...reviews];
     const target = index + direction;
@@ -56,9 +71,9 @@ export default function ReviewsPage() {
 
   async function save() {
     setSaved(false);
-    const parsed = reviewSettingsSchema.safeParse({ reviews });
+    const parsed = reviewSettingsSchema.safeParse({ reviews, google });
     if (!parsed.success) {
-      setError("Bitte bei jeder Karte einen Namen, einen Bewertungstext und 1 bis 5 Sterne angeben (maximal 100 Karten).");
+      setError("Bitte bei jeder Karte einen Namen, einen Bewertungstext und 1 bis 5 Sterne angeben (maximal 100 Karten) und die Google-Bewertung (1 bis 5, mindestens 1 Rezension) prüfen.");
       return;
     }
     setSaving(true);
@@ -72,7 +87,9 @@ export default function ReviewsPage() {
         body: JSON.stringify({ ownerId: companyData.id, ...parsed.data }),
       });
       if (!response.ok) throw new Error("Bewertungen konnten nicht gespeichert werden. Bitte Berechtigung und Verbindung prüfen.");
-      setReviews(reviewSettingsSchema.parse(await response.json()).reviews);
+      const settings = reviewSettingsSchema.parse(await response.json());
+      setReviews(settings.reviews);
+      setGoogle(googleRatingOf(settings));
       setSaved(true);
     } catch (error) {
       console.error("Bewertungen speichern fehlgeschlagen:", error);
@@ -108,6 +125,23 @@ export default function ReviewsPage() {
 
       <form onSubmit={(event) => { event.preventDefault(); void save(); }} className='space-y-4'>
         <fieldset disabled={saving || (Boolean(error) && !reviews.length)} className='space-y-4'>
+          <section className='rounded-lg border border-slate-200 bg-white p-5 shadow-sm'>
+            <h2 className='font-semibold'>Google-Bewertung</h2>
+            <p className='mt-1 text-sm text-slate-600'>
+              Steht sichtbar über den Bewertungen und verlinkt auf das{" "}
+              <a href={GOOGLE_BUSINESS_PROFILE_URL} target='_blank' rel='noopener noreferrer' className='underline'>Google-Unternehmensprofil</a>.
+              Die Website übernimmt den Wert automatisch aus dem täglichen Abruf des SEO-Centers.
+              Die Felder zeigen den aktuellen Wert und gelten nur als Ersatz, wenn der Abruf älter als 30 Tage ist.
+            </p>
+            <div className='mt-4 grid gap-4 sm:grid-cols-2'>
+              <label className='space-y-1 text-sm font-medium'>Sterne bei Google (z. B. 4,7)
+                <input type='number' required min={1} max={5} step={0.1} className={inputClass} value={google.ratingValue} onChange={(event) => updateGoogle({ ratingValue: Number(event.target.value) })} />
+              </label>
+              <label className='space-y-1 text-sm font-medium'>Anzahl Rezensionen
+                <input type='number' required min={1} step={1} className={inputClass} value={google.reviewCount} onChange={(event) => updateGoogle({ reviewCount: Math.round(Number(event.target.value)) })} />
+              </label>
+            </div>
+          </section>
           {!reviews.length && <p className='rounded bg-slate-50 p-4 text-sm text-slate-600'>Keine Bewertungskarten vorhanden. Das Element wird dann im Frontend ausgeblendet.</p>}
           {reviews.map((review, index) => (
             <section key={review.id} className='rounded-lg border border-slate-200 bg-white p-5 shadow-sm'>
@@ -143,7 +177,7 @@ export default function ReviewsPage() {
 
       <section className='overflow-hidden rounded-lg border border-slate-200'>
         <h2 className='bg-white p-4 font-semibold'>Live-Vorschau (noch nicht gespeicherte Änderungen)</h2>
-        <ReviewCarouselContent reviews={reviews} />
+        <ReviewCarouselContent reviews={reviews} googleRating={google} />
       </section>
     </main>
   );

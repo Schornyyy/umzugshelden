@@ -10,9 +10,29 @@ const GOOGLE_HOST = /(^|\.)google\.[a-z.]+$/iu;
 
 export const DATAFORSEO_MISSING_MESSAGE = "DATAFORSEO_LOGIN/DATAFORSEO_PASSWORD fehlen auf diesem Server – er überspringt SEO-Analysen und Rankings.";
 
-/** Hat dieser Server Zugang zu DataForSEO? (Lokal und auf Vercel getrennt gesetzt) */
+export const DATAFORSEO_REJECTED_MESSAGE =
+  "DataForSEO lehnt die Zugangsdaten dieses Servers ab (HTTP 401) – DATAFORSEO_LOGIN und DATAFORSEO_PASSWORD prüfen (API-Passwort aus dem DataForSEO-Dashboard unter „API Access“, nicht das Konto-Passwort, ohne Anführungszeichen).";
+
+/** Nach abgelehnten Zugangsdaten zieht sich dieser Server so lange zurück – andere Server (z. B. lokal) arbeiten weiter. */
+const AUTH_BACKOFF_MS = 15 * 60 * 1_000;
+let authRejectedUntil = 0;
+
+/** Zugangsdaten abgelehnt: nichts wurde abgefragt, die Seite kommt auf einem Server mit gültigem Zugang dran. */
+export class DataForSeoAuthError extends Error {
+  constructor() {
+    super(DATAFORSEO_REJECTED_MESSAGE);
+    this.name = "DataForSeoAuthError";
+  }
+}
+
+/** Hat dieser Server (gültigen) Zugang zu DataForSEO? Lokal und auf Vercel getrennt gesetzt. */
 export function isDataForSeoConfigured() {
-  return Boolean(process.env.DATAFORSEO_LOGIN?.trim() && process.env.DATAFORSEO_PASSWORD?.trim());
+  return Boolean(process.env.DATAFORSEO_LOGIN?.trim() && process.env.DATAFORSEO_PASSWORD?.trim()) && Date.now() >= authRejectedUntil;
+}
+
+/** Warum dieser Server gerade nichts bei DataForSEO abfragt. */
+export function dataForSeoUnavailableMessage() {
+  return Date.now() < authRejectedUntil ? DATAFORSEO_REJECTED_MESSAGE : DATAFORSEO_MISSING_MESSAGE;
 }
 
 function authorization() {
@@ -36,7 +56,7 @@ type DataForSeoResponse = {
   status_code: number;
   status_message: string;
   cost: number;
-  tasks?: Array<{ status_code: number; status_message: string; result?: Array<{ items?: Array<Record<string, unknown>> }> }>;
+  tasks?: Array<{ status_code: number; status_message: string; result?: Array<Record<string, unknown> & { items?: Array<Record<string, unknown>> }> | null }>;
 };
 
 /** Vorübergehende Serverfehler bei Google/DataForSEO (z. B. „Internal SE Server Error“) – erneut versuchen lohnt sich. Timeouts nicht, sonst reicht das 60-s-Limit nicht. */
@@ -87,42 +107,49 @@ function releaseSlot() {
   else activeRequests -= 1;
 }
 
-async function postOnce(path: string, task: Record<string, unknown>) {
+async function postOnce(path: string, task: Record<string, unknown>, timeoutMs: number) {
+  if (Date.now() < authRejectedUntil) throw new DataForSeoAuthError();
   await acquireSlot();
   try {
-    return await postUnlimited(path, task);
+    return await postUnlimited(path, task, timeoutMs);
   } finally {
     releaseSlot();
   }
 }
 
-async function postUnlimited(path: string, task: Record<string, unknown>) {
+async function postUnlimited(path: string, task: Record<string, unknown>, timeoutMs: number) {
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { authorization: authorization(), "content-type": "application/json" },
     body: JSON.stringify([task]),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     cache: "no-store",
   }).catch((error: unknown) => {
     // Lesbare Meldung statt DOMException; der Lauf versucht die Seite später erneut
     if (error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError")) {
-      throw new Error(`DataForSEO: keine Antwort nach ${Math.round(REQUEST_TIMEOUT_MS / 1_000)} s`);
+      throw new Error(`DataForSEO: keine Antwort nach ${Math.round(timeoutMs / 1_000)} s`);
     }
     throw error;
   });
+  if (response.status === 401) {
+    authRejectedUntil = Date.now() + AUTH_BACKOFF_MS;
+    console.warn(DATAFORSEO_REJECTED_MESSAGE);
+    throw new DataForSeoAuthError();
+  }
   if (!response.ok) throw new Error(`DataForSEO antwortete mit HTTP ${response.status}.`);
   const json = (await response.json()) as DataForSeoResponse;
   const resultTask = json.tasks?.[0];
   if (json.status_code !== 20000 || !resultTask || resultTask.status_code !== 20000) {
     throw new Error(`DataForSEO: ${resultTask?.status_message ?? json.status_message}`);
   }
-  return { items: resultTask.result?.[0]?.items ?? [], cost: Number(json.cost) || 0 };
+  const result = resultTask.result ?? [];
+  return { items: result[0]?.items ?? [], result, cost: Number(json.cost) || 0 };
 }
 
-async function post(path: string, task: Record<string, unknown>) {
+async function post(path: string, task: Record<string, unknown>, timeoutMs = REQUEST_TIMEOUT_MS) {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await postOnce(path, task);
+      return await postOnce(path, task, timeoutMs);
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (attempt >= RETRIES || !RETRYABLE.test(message)) throw error;
@@ -206,15 +233,19 @@ export async function fetchOrganicSerp(input: { keyword: string; locationCoordin
  * ohne Ortsnamen sein („Umzugsunternehmen“) – mit Ortsnamen zeigt Google oft nur
  * einen einzigen „besten Treffer“.
  */
-export async function fetchMapsRanking(input: { keyword: string; locationCoordinate: string; zoom?: number }) {
+export async function fetchMapsRanking(input: { keyword: string; locationCoordinate: string; zoom?: number; timeoutMs?: number }) {
   const [lat, lng] = input.locationCoordinate.split(",");
-  const { items, cost } = await post("/serp/google/maps/live/advanced", {
-    keyword: input.keyword,
-    // Zoom 12 = Kartenansicht über einen Ort (13 zeigt oft nur 3 Treffer, 11 die halbe Region)
-    location_coordinate: `${lat},${lng},${input.zoom ?? 12}z`,
-    language_code: "de",
-    depth: 20,
-  }).catch((error: unknown) => {
+  const { items, cost } = await post(
+    "/serp/google/maps/live/advanced",
+    {
+      keyword: input.keyword,
+      // Zoom 12 = Kartenansicht über einen Ort (13 zeigt oft nur 3 Treffer, 11 die halbe Region)
+      location_coordinate: `${lat},${lng},${input.zoom ?? 12}z`,
+      language_code: "de",
+      depth: 20,
+    },
+    input.timeoutMs,
+  ).catch((error: unknown) => {
     // Google zeigt für manche Suchen (z. B. „Seniorenumzug <Ort>“) keine Karte – das ist kein Fehler
     if (error instanceof Error && /No Search Results/iu.test(error.message)) return { items: [] as Array<Record<string, unknown>>, cost: 0 };
     throw error;
@@ -242,4 +273,54 @@ export async function fetchMapsRanking(input: { keyword: string; locationCoordin
       };
     });
   return { results, ownRank: results.find((result) => result.isOwn)?.rank ?? null, cost };
+}
+
+/** Kennzahlen eines Keywords aus Google Ads (Deutschland, Ø Suchen pro Monat der letzten 12 Monate). */
+export type KeywordVolume = {
+  keyword: string;
+  /** null = unter 10 Suchen pro Monat. */
+  volume: number | null;
+  cpc: number | null;
+  competition: "LOW" | "MEDIUM" | "HIGH" | null;
+  /** Suchen der letzten 12 Monate, ältester Monat zuerst. */
+  monthly: number[];
+};
+
+const GOOGLE_ADS_LOCATION = { location_code: 2276, language_code: "de" };
+/** Google Ads nimmt bis zu 1.000 Keywords je Aufgabe (max. 80 Zeichen, 10 Wörter). */
+const VOLUME_BATCH = 1_000;
+
+function keywordVolumeOf(item: Record<string, unknown>): KeywordVolume {
+  const months = Array.isArray(item.monthly_searches) ? (item.monthly_searches as Array<{ year: number; month: number; search_volume: number | null }>) : [];
+  const competition = str(item.competition);
+  return {
+    keyword: str(item.keyword),
+    volume: typeof item.search_volume === "number" ? item.search_volume : null,
+    cpc: typeof item.cpc === "number" ? Math.round(item.cpc * 100) / 100 : null,
+    competition: competition === "LOW" || competition === "MEDIUM" || competition === "HIGH" ? competition : null,
+    monthly: [...months].sort((left, right) => left.year - right.year || left.month - right.month).map((month) => month.search_volume ?? 0),
+  };
+}
+
+const usableKeyword = (keyword: string) => keyword.length <= 80 && keyword.split(/\s+/u).length <= 10 && !/[^\p{L}\p{N}\s.-]/u.test(keyword);
+
+/** Suchvolumen, Klickpreis und Wettbewerb für viele Keywords (je 1.000 Keywords ca. 0,09 $). */
+export async function fetchKeywordVolumes(keywords: string[]) {
+  const unique = [...new Set(keywords.map((keyword) => keyword.trim().toLocaleLowerCase("de-DE")).filter(usableKeyword))];
+  const volumes: KeywordVolume[] = [];
+  let cost = 0;
+  for (let offset = 0; offset < unique.length; offset += VOLUME_BATCH) {
+    const response = await post("/keywords_data/google_ads/search_volume/live", { keywords: unique.slice(offset, offset + VOLUME_BATCH), ...GOOGLE_ADS_LOCATION });
+    volumes.push(...response.result.map(keywordVolumeOf));
+    cost += response.cost;
+  }
+  return { volumes, cost };
+}
+
+/** Verwandte Keywords aus dem Google-Ads-Keyword-Planer (bis 20 Start-Keywords, ca. 0,09 $). */
+export async function fetchKeywordIdeas(seeds: string[]) {
+  const keywords = [...new Set(seeds.map((seed) => seed.trim().toLocaleLowerCase("de-DE")).filter(usableKeyword))].slice(0, 20);
+  if (!keywords.length) return { ideas: [] as KeywordVolume[], cost: 0 };
+  const response = await post("/keywords_data/google_ads/keywords_for_keywords/live", { keywords, ...GOOGLE_ADS_LOCATION, sort_by: "search_volume" });
+  return { ideas: response.result.map(keywordVolumeOf), cost: response.cost };
 }

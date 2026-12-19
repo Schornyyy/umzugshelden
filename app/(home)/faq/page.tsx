@@ -1,4 +1,6 @@
+import JsonLd from "@/components/JsonLd";
 import FAQBlock from "@/components/utils/FAQBlock";
+import { absoluteUrl, faqQuestions, pageGraph } from "@/lib/structuredData";
 import { FAQType } from "@/types/utils/FAQType";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -91,9 +93,30 @@ const faqMoebel: FAQType[] = [
   },
 ];
 
+const FAQ_PATH = "/faq";
+
 const Page = () => {
   return (
     <div className='flex flex-col'>
+      {/* Eine FAQ-Seite mit allen Fragen – mehrere FAQPage-Blöcke wertet Google als Fehler */}
+      <JsonLd
+        graph={pageGraph({
+          type: "FAQPage",
+          path: FAQ_PATH,
+          name: "Häufige Fragen (FAQ)",
+          description:
+            "Antworten auf die häufigsten Fragen zu Umzugsservice, Anstricharbeiten und Möbelmontage von Umzugshelden im Kreis Olpe.",
+          breadcrumbs: [
+            { name: "Startseite", path: "/" },
+            { name: "FAQ", path: FAQ_PATH },
+          ],
+          mainEntity: faqQuestions(absoluteUrl(FAQ_PATH), [
+            ...faqUmzug,
+            ...faqAnstrich,
+            ...faqMoebel,
+          ]),
+        })}
+      />
       {/* Hero */}
       <section className='bg-navy py-20'>
         <div className='container mx-auto px-4 text-center flex flex-col gap-4 items-center'>
@@ -110,14 +133,16 @@ const Page = () => {
       {/* FAQs */}
       <section className='py-16 bg-gray-50'>
         <div className='container mx-auto px-4 max-w-4xl space-y-8'>
-          <FAQBlock faqs={faqUmzug} title='Fragen zum Umzugsservice' />
+          <FAQBlock faqs={faqUmzug} title='Fragen zum Umzugsservice' renderSchema={false} />
           <FAQBlock
             faqs={faqAnstrich}
             title='Fragen zu Anstricharbeiten & Wohnungsübergabe'
+            renderSchema={false}
           />
           <FAQBlock
             faqs={faqMoebel}
             title='Fragen zum Möbel Ab- & Aufbauservice'
+            renderSchema={false}
           />
         </div>
       </section>

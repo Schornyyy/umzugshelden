@@ -1,7 +1,7 @@
-import { keywordCovers, pathOfUrl } from "@/lib/seoAutopilotPlan";
+import { bestPageForQuery, pathOfUrl } from "@/lib/seoAutopilotPlan";
 import { isLocalQuery, keywordIntent } from "@/lib/seoIntent";
 import type { GscRow } from "@/lib/searchConsole";
-import type { SeoCenterPage, SeoKeywordRow } from "@/types/seo/SeoCenter";
+import type { SeoCenterPage, SeoKeywordRow, SeoPageSearchQuery } from "@/types/seo/SeoCenter";
 
 type Aggregate = { clicks: number; impressions: number; weighted: number; pages: Map<string, number> };
 
@@ -49,7 +49,7 @@ export function buildKeywordReport(current: GscRow[], previous: GscRow[], pages:
         previousPosition: position(old),
         path: topPage,
         pageCount: entry ? [...entry.pages.values()].filter((impressions) => impressions >= 2).length : 0,
-        targetPageId: targets.find((page) => keywordCovers(page.keyword, query))?.id ?? null,
+        targetPageId: bestPageForQuery(query, targets)?.id ?? null,
         brand: intent === "brand",
         intent,
         local: isLocalQuery(query),
@@ -60,7 +60,7 @@ export function buildKeywordReport(current: GscRow[], previous: GscRow[], pages:
 }
 
 /** Aktuelle Version des Berichts (ältere Zwischenspeicher werden neu berechnet). */
-export const KEYWORD_REPORT_VERSION = 2;
+export const KEYWORD_REPORT_VERSION = 3;
 
 export type SeoKeywordFilter = "all" | "chances" | "winners" | "losers" | "new" | "lost" | "noPage" | "cannibal";
 /** Welche Suchabsicht angezeigt wird – Standard sind Anfragen mit Kaufabsicht. */
@@ -94,4 +94,39 @@ export function matchesKeywordFilter(row: SeoKeywordRow, filter: SeoKeywordFilte
     default:
       return true;
   }
+}
+
+/**
+ * Echte Suchanfragen, für die eine Seite verbessert werden soll: Anfragen, deren Ziel-Keyword die
+ * Seite ist, und Anfragen, mit denen sie rankt, ohne dass eine andere Seite dafür vorgesehen ist
+ * (sonst würde der Umbau Kannibalisierung fördern). Kaufabsicht zuerst, dann nach Impressionen.
+ */
+export function searchQueriesForPage(rows: SeoKeywordRow[], page: Pick<SeoCenterPage, "id" | "path">, limit = 20): SeoPageSearchQuery[] {
+  return rows
+    .filter((row) => !row.brand && row.intent !== "brand" && (row.impressions > 0 || row.previousImpressions > 0))
+    .filter((row) => row.targetPageId === page.id || (row.path === page.path && !row.targetPageId))
+    .sort(
+      (left, right) =>
+        Number(right.intent === "money") - Number(left.intent === "money") ||
+        Number(right.targetPageId === page.id) - Number(left.targetPageId === page.id) ||
+        right.impressions - left.impressions ||
+        right.previousImpressions - left.previousImpressions,
+    )
+    .slice(0, limit)
+    .map((row) => ({
+      query: row.query,
+      impressions: row.impressions,
+      clicks: row.clicks,
+      position: row.position,
+      previousPosition: row.previousPosition,
+      intent: row.intent === "money" ? "money" : "info",
+      matchesKeyword: row.targetPageId === page.id,
+      otherPagePath: row.path && row.path !== page.path ? row.path : null,
+    }));
+}
+
+/** Seite, die für eine Suchanfrage verbessert wird: die laut Keyword vorgesehene Seite, sonst die rankende. */
+export function improvablePageForQuery<T extends Pick<SeoCenterPage, "id" | "path" | "keyword" | "editable">>(row: SeoKeywordRow, pages: T[]): T | null {
+  const usable = (page: T | undefined) => (page && page.editable && page.keyword.trim() ? page : null);
+  return usable(pages.find((page) => page.id === row.targetPageId)) ?? (row.targetPageId ? null : usable(pages.find((page) => page.path === row.path)));
 }

@@ -1,3 +1,4 @@
+import CoreCityServiceLinks from "@/components/city/CoreCityServiceLinks";
 import { Button } from "@/components/ui/button";
 import ContactForm from "@/components/ContactForm";
 import FAQBlock from "@/components/utils/FAQBlock";
@@ -173,6 +174,15 @@ const page = () => {
         serviceType='Seniorenumzug'
         description='Einfühlsamer Seniorenumzug im Kreis Olpe mit Verpackung, Transport, Möbelmontage und persönlicher Begleitung.'
         path='/senior-umzug'
+        region='Kreis Olpe'
+        image='/images/Umzugsunternhemen_olpe.png'
+        imageAlt='Seniorenumzug Umzugshelden Olpe'
+        offers={services.map((service) => service.title)}
+        breadcrumbs={[
+          { name: "Startseite", path: "/" },
+          { name: "Seniorenumzug", path: "/senior-umzug" },
+        ]}
+        faqs={faqs}
       />
       <div className='flex flex-col'>
         <Hero />
@@ -182,7 +192,12 @@ const page = () => {
         <ProcessSection />
         <ChecklistSection />
         <WhySection />
-        <FAQBlock faqs={faqs} title='Häufige Fragen zum Seniorenumzug' />
+        <CoreCityServiceLinks
+          serviceKey='senior-umzug'
+          heading='Seniorenumzug in Ihrer Nähe'
+          intro='Vom Firmensitz in Drolshagen aus sind wir im Kreis Olpe, im Siegerland und in den angrenzenden Orten im Einsatz. Hier finden Sie Leistungen und Ablauf für den Seniorenumzug vor Ort.'
+        />
+        <FAQBlock faqs={faqs} title='Häufige Fragen zum Seniorenumzug' renderSchema={false} />
         <ContactSection />
       </div>
     </>

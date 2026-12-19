@@ -3,6 +3,22 @@ import type { NearbyCity } from "@/statics/Lists";
 // Nur anheben, wenn sich veröffentlichte Stadt- oder Service-Inhalte ändern.
 export const CITY_SERVICE_CONTENT_LAST_MODIFIED = "2026-10-02";
 
+/** Letzte echte Änderung (z. B. durch das SEO-Center), nie älter als der Stand der Standardinhalte. */
+export function cityContentModifiedDate(
+  ...timestamps: readonly (number | undefined)[]
+): string {
+  const latest = Math.max(
+    0,
+    ...timestamps.filter(
+      (value): value is number =>
+        typeof value === "number" && Number.isFinite(value),
+    ),
+  );
+  return latest > Date.parse(CITY_SERVICE_CONTENT_LAST_MODIFIED)
+    ? new Date(latest).toISOString()
+    : CITY_SERVICE_CONTENT_LAST_MODIFIED;
+}
+
 export type CityServiceKey =
   | "umzugsservice"
   | "anstricharbeiten"
@@ -21,6 +37,20 @@ type ServiceLocalProfile = {
   regionalScope: string;
   metaPromise: string;
 };
+
+/** Suchbegriff je Leistung, wie Kunden lokal suchen – Ziel-Keyword und Linktext. */
+export const CITY_SERVICE_SEARCH_TERMS: Record<CityServiceKey, string> = {
+  umzugsservice: "Umzugsunternehmen",
+  entruempelung: "Entrümpelung",
+  anstricharbeiten: "Wände streichen lassen",
+  "moebel-service": "Möbelmontage",
+  "senior-umzug": "Seniorenumzug",
+};
+
+/** z. B. „Umzugsunternehmen Olpe“ */
+export function cityServiceSearchPhrase(serviceKey: CityServiceKey, cityName: string) {
+  return `${CITY_SERVICE_SEARCH_TERMS[serviceKey]} ${cityName}`;
+}
 
 export type CityServiceSeoContent = {
   regionName: string;

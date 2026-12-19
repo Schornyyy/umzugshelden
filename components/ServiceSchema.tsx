@@ -1,11 +1,22 @@
+import JsonLd, { schemaDocument } from "@/components/JsonLd";
+import {
+  absoluteUrl,
+  breadcrumbNode,
+  BUSINESS_ID,
+  businessNode,
+  cleanFaqs,
+  CONTACT_POINT,
+  faqQuestions,
+  OPENING_HOURS,
+  plainText,
+  SITE_URL,
+  WEBSITE_ID,
+  websiteNode,
+  type SchemaBreadcrumb,
+  type SchemaNode,
+} from "@/lib/structuredData";
 import { cities, cityCoordinates } from "@/statics/Lists";
-import type { Review } from "@/lib/reviewSettings";
 import type { FAQType } from "@/types/utils/FAQType";
-
-type SchemaBreadcrumb = {
-  name: string;
-  path: string;
-};
 
 type ServiceSchemaProps = {
   name: string;
@@ -22,24 +33,13 @@ type ServiceSchemaProps = {
   breadcrumbs?: readonly SchemaBreadcrumb[];
   dateModified?: string;
   faqs?: readonly FAQType[];
-  reviews?: readonly Review[];
 };
-
-const SITE_URL = "https://www.umzugshelden.io";
-const BUSINESS_ID = `${SITE_URL}/#business`;
-const WEBSITE_ID = `${SITE_URL}/#website`;
-const PHONE = "+4915168567708";
-const EMAIL = "info@umzugshelden.io";
-
-function absoluteUrl(path: string) {
-  return new URL(path, SITE_URL).toString();
-}
 
 function uniqueText(values: readonly (string | undefined)[]) {
   return [
     ...new Set(
       values
-        .map((value) => value?.trim())
+        .map((value) => (value ? plainText(value) : undefined))
         .filter((value): value is string => Boolean(value)),
     ),
   ];
@@ -71,6 +71,11 @@ function createCityArea(name: string, region?: string) {
   };
 }
 
+/**
+ * Bewertungen werden bewusst nicht ausgezeichnet: Google zeigt für Bewertungen
+ * der eigenen Firma auf der eigenen Website keine Sterne und untersagt,
+ * Bewertungen anderer Plattformen (auch Google selbst) zu übernehmen.
+ */
 export function buildServiceSchema({
   name,
   description,
@@ -86,15 +91,12 @@ export function buildServiceSchema({
   breadcrumbs,
   dateModified,
   faqs,
-  reviews,
 }: ServiceSchemaProps) {
   const url = absoluteUrl(path);
   const webpageId = `${url}#webpage`;
   const serviceId = `${url}#service`;
   const imageId = `${url}#primaryimage`;
   const offerCatalogId = `${url}#offer-catalog`;
-  const breadcrumbId = `${url}#breadcrumb`;
-  const faqId = `${url}#faq`;
   const imageUrl = image ? absoluteUrl(image) : undefined;
   const localAreaNames = uniqueText([city, ...(areaServed ?? [])]);
   const effectiveAreaNames = localAreaNames.length ? localAreaNames : cities;
@@ -107,54 +109,9 @@ export function buildServiceSchema({
   ];
   const cleanAlternateNames = uniqueText(alternateNames ?? []);
   const cleanOffers = uniqueText(offers ?? []);
-  const cleanFaqs = (faqs ?? []).filter(
-    (faq) => faq.question.trim() && faq.answer.trim(),
-  );
-  const cleanReviews = reviews ?? [];
-  const aggregateRating = cleanReviews.length
-    ? {
-        "@type": "AggregateRating",
-        ratingValue: Number(
-          (
-            cleanReviews.reduce((sum, review) => sum + review.rating, 0) /
-            cleanReviews.length
-          ).toFixed(2),
-        ),
-        reviewCount: cleanReviews.length,
-        bestRating: 5,
-        worstRating: 1,
-      }
-    : undefined;
-  const openingHours = [
-    {
-      "@type": "OpeningHoursSpecification",
-      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-      opens: "08:00",
-      closes: "18:00",
-    },
-    {
-      "@type": "OpeningHoursSpecification",
-      dayOfWeek: "Saturday",
-      opens: "09:00",
-      closes: "15:00",
-    },
-  ];
-  const contactPoint = {
-    "@type": "ContactPoint",
-    contactType: "customer service",
-    telephone: PHONE,
-    email: EMAIL,
-    availableLanguage: ["de"],
-  };
-  const graph = [
-    {
-      "@type": "WebSite",
-      "@id": WEBSITE_ID,
-      url: SITE_URL,
-      name: "Umzugshelden",
-      inLanguage: "de-DE",
-      publisher: { "@id": BUSINESS_ID },
-    },
+  const questions = cleanFaqs(faqs);
+  const graph: SchemaNode[] = [
+    websiteNode(),
     {
       "@type": "WebPage",
       "@id": webpageId,
@@ -167,50 +124,9 @@ export function buildServiceSchema({
       mainEntity: { "@id": serviceId },
       ...(dateModified ? { dateModified } : {}),
       ...(imageUrl ? { primaryImageOfPage: { "@id": imageId } } : {}),
-      ...(breadcrumbs?.length ? { breadcrumb: { "@id": breadcrumbId } } : {}),
+      ...(breadcrumbs?.length ? { breadcrumb: { "@id": `${url}#breadcrumb` } } : {}),
     },
-    {
-      "@type": ["MovingCompany", "ProfessionalService"],
-      "@id": BUSINESS_ID,
-      name: "Umzugshelden",
-      legalName: "Umzugshelden, Inhaber Muhammed Ali Güngör",
-      description:
-        "Umzugs- und Renovierungsunternehmen für Umzüge, Möbelmontage, Anstricharbeiten, Seniorenumzüge und Entrümpelungen.",
-      url: SITE_URL,
-      telephone: PHONE,
-      email: EMAIL,
-      founder: {
-        "@type": "Person",
-        name: "Muhammed Ali Güngör",
-        jobTitle: "Inhaber",
-      },
-      address: {
-        "@type": "PostalAddress",
-        streetAddress: "In der Trift 1",
-        postalCode: "57489",
-        addressLocality: "Drolshagen",
-        addressRegion: "Nordrhein-Westfalen",
-        addressCountry: "DE",
-      },
-      geo: {
-        "@type": "GeoCoordinates",
-        latitude: cityCoordinates.Drolshagen.lat,
-        longitude: cityCoordinates.Drolshagen.lng,
-      },
-      areaServed: cities.map((area) => ({ "@type": "City", name: area })),
-      contactPoint,
-      openingHoursSpecification: openingHours,
-      currenciesAccepted: "EUR",
-      knowsLanguage: ["de"],
-      ...(aggregateRating ? { aggregateRating } : {}),
-      ...(cleanReviews.length
-        ? {
-            review: cleanReviews.map((review) => ({
-              "@id": `${url}#review-${encodeURIComponent(review.id)}`,
-            })),
-          }
-        : {}),
-    },
+    businessNode(),
     {
       "@type": "Service",
       "@id": serviceId,
@@ -227,11 +143,11 @@ export function buildServiceSchema({
       provider: { "@id": BUSINESS_ID },
       areaServed: serviceAreas,
       termsOfService: `${SITE_URL}/agb`,
-      hoursAvailable: openingHours,
+      hoursAvailable: OPENING_HOURS,
       availableChannel: {
         "@type": "ServiceChannel",
         serviceUrl: url,
-        servicePhone: contactPoint,
+        servicePhone: CONTACT_POINT,
       },
       ...(cleanOffers.length
         ? { hasOfferCatalog: { "@id": offerCatalogId } }
@@ -274,72 +190,24 @@ export function buildServiceSchema({
           },
         ]
       : []),
-    ...(breadcrumbs?.length
-      ? [
-          {
-            "@type": "BreadcrumbList",
-            "@id": breadcrumbId,
-            itemListElement: breadcrumbs.map((breadcrumb, index) => ({
-              "@type": "ListItem",
-              position: index + 1,
-              name: breadcrumb.name,
-              item: absoluteUrl(breadcrumb.path),
-            })),
-          },
-        ]
-      : []),
-    ...(cleanFaqs.length
+    ...(breadcrumbs?.length ? [breadcrumbNode(url, breadcrumbs)] : []),
+    ...(questions.length
       ? [
           {
             "@type": "FAQPage",
-            "@id": faqId,
+            "@id": `${url}#faq`,
             url,
             inLanguage: "de-DE",
             isPartOf: { "@id": webpageId },
-            mainEntity: cleanFaqs.map((faq, index) => ({
-              "@type": "Question",
-              "@id": `${url}#faq-question-${index + 1}`,
-              name: faq.question,
-              acceptedAnswer: {
-                "@type": "Answer",
-                text: faq.answer,
-              },
-            })),
+            mainEntity: faqQuestions(url, questions),
           },
         ]
       : []),
-    ...cleanReviews.map((review) => ({
-      "@type": "Review",
-      "@id": `${url}#review-${encodeURIComponent(review.id)}`,
-      itemReviewed: { "@id": BUSINESS_ID },
-      author: {
-        "@type": "Person",
-        name: review.name,
-      },
-      reviewBody: review.review,
-      reviewRating: {
-        "@type": "Rating",
-        ratingValue: review.rating,
-        bestRating: 5,
-        worstRating: 1,
-      },
-    })),
   ];
 
-  return {
-    "@context": "https://schema.org",
-    "@graph": graph,
-  };
+  return schemaDocument(graph);
 }
 
 export default function ServiceSchema(props: ServiceSchemaProps) {
-  const schema = buildServiceSchema(props);
-  const serializedSchema = JSON.stringify(schema).replaceAll("<", "\\u003c");
-
-  return (
-    <script
-      type='application/ld+json'
-      dangerouslySetInnerHTML={{ __html: serializedSchema }}
-    />
-  );
+  return <JsonLd graph={buildServiceSchema(props)["@graph"]} />;
 }

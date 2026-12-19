@@ -6,7 +6,7 @@ import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { generateGeminiJson } from "@/lib/gemini";
 import { applySeoMeta, applySeoRewrite } from "@/lib/seoCenterApply";
 import { remainingApiTime } from "@/lib/apiDeadline";
-import { DATAFORSEO_MISSING_MESSAGE, DataForSeoBusyError, isDataForSeoConfigured } from "@/lib/dataForSeo";
+import { DataForSeoAuthError, DataForSeoBusyError, dataForSeoUnavailableMessage, isDataForSeoConfigured } from "@/lib/dataForSeo";
 import { auditSeoPage, checkSeoPageRank, getSeoAudit, SEO_AUDIT_COLLECTION } from "@/lib/seoCenterAudit";
 import { listSeoPages, SEO_PAGE_COLLECTION } from "@/lib/seoCenterPages";
 import { isMoneyPage } from "@/lib/seoIntent";
@@ -47,16 +47,31 @@ type WorkItem = {
   audited?: boolean;
 };
 
-/** Vorübergehende Fehler (Drosselung, Zeitüberschreitung) bekommen weitere Versuche. */
+/** Fehlversuche je Seite: allgemein bzw. bei vorübergehenden Störungen der Dienste. */
 const MAX_ATTEMPTS = 3;
+const MAX_TRANSIENT_ATTEMPTS = 5;
 const PERMANENT_ERROR = /kein Keyword|nicht gefunden|liegt im Code|keine Pagebuilder/iu;
+/** Langsame oder gestörte Dienste (DataForSEO, Gemini) – die Seite klappt meist beim nächsten Versuch. */
+const TRANSIENT_ERROR = /keine Antwort nach|Zeitlimit|Zeitüberschreitung|internal|temporar|try again|ausgelastet|HTTP (?:429|5\d\d)/iu;
+
+/** Vorübergehende Störungen nur als kurze Warnung loggen, echte Fehler mit Stacktrace. */
+function logStepError(kind: "audit" | "apply", item: WorkItem, error: unknown) {
+  // Ausgelastet bzw. abgelehnte Zugangsdaten (einmal von dataForSeo geloggt): nichts abgefragt
+  if (error instanceof DataForSeoBusyError || error instanceof DataForSeoAuthError) return;
+  const message = errorText(error);
+  if (TRANSIENT_ERROR.test(message)) console.warn(`SEO ${kind}: ${item.path} – ${message} (neuer Versuch folgt)`);
+  else console.error(`SEO ${kind} failed`, item.pageId, error);
+}
 
 function retryOrFail(item: WorkItem, error: unknown, path: string): StepOutcome {
   const message = errorText(error);
-  // Ausgelastet = nichts abgefragt: zählt nicht als Fehlversuch
-  const attempts = (item.attempts ?? 0) + (error instanceof DataForSeoBusyError ? 0 : 1);
-  if (attempts < MAX_ATTEMPTS && !PERMANENT_ERROR.test(message)) {
-    return { item: { ...item, path, attempts }, message: `${path}: neuer Versuch (${attempts}/${MAX_ATTEMPTS - 1}) nach „${message.slice(0, 80)}“` };
+  // Ausgelastet oder Zugang dieses Servers abgelehnt = nichts abgefragt: zählt nicht als Fehlversuch,
+  // die Seite übernimmt ein Server mit gültigem Zugang
+  const notAttempted = error instanceof DataForSeoBusyError || error instanceof DataForSeoAuthError;
+  const attempts = (item.attempts ?? 0) + (notAttempted ? 0 : 1);
+  const maxAttempts = TRANSIENT_ERROR.test(message) ? MAX_TRANSIENT_ATTEMPTS : MAX_ATTEMPTS;
+  if (attempts < maxAttempts && !PERMANENT_ERROR.test(message)) {
+    return { item: { ...item, path, attempts }, message: `${path}: neuer Versuch (${attempts}/${maxAttempts - 1}) nach „${message.slice(0, 80)}“` };
   }
   return { result: { pageId: item.pageId, path, status: "failed", error: message, finishedAt: Date.now() } };
 }
@@ -132,7 +147,9 @@ export async function enqueueSeoApply(ownerId: string, pageIds: string[], option
     const queue = (data.queue ?? []) as string[];
     const waiting = new Set([...queue.slice(Number(data.cursor || 0)), ...Object.values((data.progress ?? {}) as Record<string, WorkItem>).map((item) => item.pageId)]);
     const added = [...new Set(pageIds)].filter((id) => !waiting.has(id));
-    if (added.length) transaction.update(reference, { queue: [...queue, ...added] });
+    // Neu analysieren gilt dann für alle noch offenen Seiten des Laufs (sonst würden bereits umgesetzte übersprungen)
+    const upgrade = options.forceAudit && !data.forceAudit ? { forceAudit: true } : {};
+    if (added.length) transaction.update(reference, { queue: [...queue, ...added], ...upgrade });
     return { started: false, added: added.length };
   });
 }
@@ -187,7 +204,7 @@ async function auditItem(ownerId: string, item: WorkItem, deadlineAt: number): P
     const audit = await auditSeoPage(ownerId, item.pageId, deadlineAt);
     return { result: { pageId: item.pageId, path: audit.path, status: "audited", score: audit.report.score, rank: audit.ownRank, finishedAt: Date.now() } };
   } catch (error) {
-    if (!(error instanceof DataForSeoBusyError)) console.error("SEO audit failed", item.pageId, error);
+    logStepError("audit", item, error);
     return retryOrFail(item, error, item.path);
   }
 }
@@ -251,7 +268,7 @@ async function applyItem(ownerId: string, current: WorkItem, deadlineAt: number,
       detail: `${item.actions.join(" · ")} → Score ${item.scoreBefore ?? "–"} → ${check.report.score}`,
     });
   } catch (error) {
-    if (!(error instanceof DataForSeoBusyError)) console.error("SEO apply failed", item.pageId, error);
+    logStepError("apply", item, error);
     return retryOrFail(item, error, item.path);
   }
 }
@@ -265,7 +282,7 @@ export async function runSeoStep(ownerId: string, deadlineAt: number) {
   // Ohne DataForSEO würde jede Seite sofort scheitern und die Warteschlange verbrauchen –
   // der Lauf bleibt unangetastet für einen Server mit Zugang (z. B. lokal oder nach dem Eintragen in Vercel)
   // idle: Autopilot-Worker warten statt in einer schnellen Schleife erneut zu fragen
-  if (!isDataForSeoConfigured()) return { pending: false, idle: true, message: DATAFORSEO_MISSING_MESSAGE };
+  if (!isDataForSeoConfigured()) return { pending: false, idle: true, message: dataForSeoUnavailableMessage() };
   const reference = seoRunReference(ownerId);
   const claim = await claimWork(reference, deadlineAt);
   if (claim.status !== "running") {
@@ -310,7 +327,7 @@ export async function runSeoStep(ownerId: string, deadlineAt: number) {
 
 /** Rank-Tracking: Money Pages alle 3 Tage, übrige Seiten wöchentlich – älteste Prüfung zuerst. */
 export async function runRankTracking(ownerId: string, deadlineAt: number, options: { moneyOnly?: boolean; ignoreInterval?: boolean } = {}) {
-  if (!isDataForSeoConfigured()) return { checked: 0, message: DATAFORSEO_MISSING_MESSAGE };
+  if (!isDataForSeoConfigured()) return { checked: 0, message: dataForSeoUnavailableMessage() };
   const pages = (await listSeoPages(ownerId))
     .map((page) => ({ page, money: isMoneyPage(page) }))
     .filter(({ page, money }) => page.inSitemap && page.keyword && (money || !options.moneyOnly))
@@ -326,7 +343,9 @@ export async function runRankTracking(ownerId: string, deadlineAt: number, optio
       await checkSeoPageRank(ownerId, page.id);
       checked += 1;
     } catch (error) {
-      console.warn("Rank check failed", page.path, error);
+      // Zugang abgelehnt: restliche Prüfungen sparen
+      if (error instanceof DataForSeoAuthError) break;
+      console.warn(`Rank check failed ${page.path}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   return { checked };

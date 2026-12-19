@@ -10,13 +10,12 @@ import {
   seoLandingPagePath,
 } from "@/lib/seoLandingPages";
 import {
+  createSeoLandingCampaignRecord,
   seoLandingCampaignReference,
   serializeSeoLandingCampaign,
 } from "@/lib/seoLandingPageServer";
-import { cities } from "@/statics/Lists";
 import { CITY_SERVICE_KEYS } from "@/types/city/CityServicePage";
 import type { SeoLandingCampaign } from "@/types/landingpage/SeoLandingPage";
-import { slugify } from "@/utils/slugify";
 
 const authSchema = z.object({
   token: z.string().min(1),
@@ -91,32 +90,7 @@ export async function createSeoLandingCampaign(
   try {
     const parsed = createSchema.parse(input);
     await authorize(parsed);
-    const keywordSlug = slugify(parsed.keyword);
-    if (!keywordSlug) throw new Error("Das Keyword ergibt keine gültige URL.");
-    const now = Date.now();
-    const data = {
-      ownerId: parsed.ownerId,
-      keyword: parsed.keyword,
-      keywordSlug,
-      serviceKey: parsed.serviceKey,
-      stage: "research",
-      published: false,
-      cities,
-      pendingCities: cities,
-      cityCount: cities.length,
-      completedCities: 0,
-      warnings: [],
-      retryCount: 0,
-      failureCount: 0,
-      createdAt: now,
-      updatedAt: now,
-    };
-    try {
-      await seoLandingCampaignReference(keywordSlug).create(data);
-    } catch {
-      throw new Error(`Für das Keyword „${parsed.keyword}“ existiert bereits eine Kampagne.`);
-    }
-    return { success: true, data: serializeSeoLandingCampaign(keywordSlug, data) };
+    return { success: true, data: await createSeoLandingCampaignRecord(parsed.ownerId, parsed.keyword, parsed.serviceKey) };
   } catch (error) {
     return failure(error, "Kampagne konnte nicht angelegt werden.");
   }

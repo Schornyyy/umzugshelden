@@ -6,6 +6,7 @@ import {
   listPublicBlogSubcategories,
 } from "@/lib/blogPublicData";
 import { BlogBlocksRenderer } from "@/components/blog/BlogBlockRenderer";
+import JsonLd from "@/components/JsonLd";
 import CityServiceBlocksRenderer from "@/components/city/CityServiceBlocksRenderer";
 import CallbackLeadForm from "@/components/leads/CallbackLeadForm";
 import InlineLeadCta from "@/components/leads/InlineLeadCta";
@@ -22,8 +23,13 @@ import { normalizeBlogPageSettings } from "@/lib/blogBuilder";
 import { blogLeadFocus, splitForCtas } from "@/lib/blogLeadCta";
 import { LEAD_FORM_ANCHOR } from "@/lib/leadContact";
 import { buildCityServiceRenderContext } from "@/lib/cityServiceRenderContext";
+import { cityServiceSearchPhrase } from "@/lib/cityServiceSeo";
+import { articleGraph, collectionPageGraph } from "@/lib/structuredData";
+import { cities } from "@/statics/Lists";
+import { slugify } from "@/utils/slugify";
 import type { AdminBlogMainCategory } from "@/types/blog/AdminBlogCategory";
 import type { BlogPage } from "@/types/blog/BlogPage";
+import type { CityServiceBlock } from "@/types/city/CityServicePage";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -130,10 +136,27 @@ async function LegacyOverview({ segments }: { segments: string[] }) {
     );
     return (
       <main className='mx-auto max-w-5xl space-y-8 px-4 py-10'>
+        <JsonLd
+          graph={collectionPageGraph({
+            path: `/blog/${category}`,
+            name: info.label,
+            description: info.description,
+            breadcrumbs: [
+              { name: "Startseite", path: "/" },
+              { name: "Blog", path: "/blog" },
+              { name: info.label, path: `/blog/${category}` },
+            ],
+            items: subcategories.map((subcategory) => ({
+              name: subcategory.name,
+              path: `/blog/${category}/${subcategory.slug}`,
+            })),
+          })}
+        />
         <header className='space-y-2'>
           <h1 className='text-3xl font-semibold'>{info.label}</h1>
           <p className='text-slate-600'>{info.description}</p>
         </header>
+
         <ul className='grid gap-6 md:grid-cols-2 lg:grid-cols-3'>
           {subcategories.map((subcategory) => (
             <li key={subcategory.id} className='rounded-lg border bg-white p-4'>
@@ -160,8 +183,30 @@ async function LegacyOverview({ segments }: { segments: string[] }) {
         subcategory.mainCategory,
       )
     ).filter((page) => page.visible);
+    const categoryPath = `/blog/${segments[0]}`;
+    const subcategoryPath = `${categoryPath}/${subcategory.slug}`;
     return (
       <main className='mx-auto max-w-5xl space-y-8 px-4 py-10'>
+        <JsonLd
+          graph={collectionPageGraph({
+            path: subcategoryPath,
+            name: subcategory.name,
+            description: `Tipps, Wissen und Beiträge rund um ${subcategory.name}.`,
+            breadcrumbs: [
+              { name: "Startseite", path: "/" },
+              { name: "Blog", path: "/blog" },
+              {
+                name: MAIN_CATEGORY_INFO[subcategory.mainCategory]?.label || segments[0],
+                path: categoryPath,
+              },
+              { name: subcategory.name, path: subcategoryPath },
+            ],
+            items: pages.map((page) => ({
+              name: page.titel,
+              path: `/blog/${page.path || `${page.mainCategory}/${page.subcategorySlug}/${page.slug}`}`,
+            })),
+          })}
+        />
         <nav className='text-xs text-slate-500'>
           <Link href='/blog'>Blog</Link> / <Link href={`/blog/${segments[0]}`}>{segments[0]}</Link> / {subcategory.name}
         </nav>
@@ -178,12 +223,43 @@ async function LegacyOverview({ segments }: { segments: string[] }) {
   notFound();
 }
 
+/** Vorschaubild oder erstes sichtbares Bild des Artikels – Google will ein Bild aus dem Inhalt. */
+function articleImage(
+  page: BlogPage,
+  serviceBlocks: readonly CityServiceBlock[] | undefined,
+): string | undefined {
+  if (page.thumbnailUrl) return page.thumbnailUrl;
+  if (serviceBlocks?.length) {
+    for (const block of serviceBlocks) {
+      if (!block.enabled) continue;
+      if ((block.type === "hero" || block.type === "imageText") && block.image.trim()) {
+        return block.image;
+      }
+    }
+    return undefined;
+  }
+  if (page.blocks?.length) return page.blocks.find((block) => block.imageUrl?.trim())?.imageUrl;
+  return page.sections?.find((section) => section.image?.trim())?.image;
+}
+
 async function BlogPageView({ page }: { page: BlogPage }) {
   const settings = normalizeBlogPageSettings(page.settings);
   const path = page.path || `${page.mainCategory}/${page.subcategorySlug}/${page.slug}`;
   const segments = path.split("/");
   const allPages = await listPublicBlogPages();
   const labels = new Map(allPages.map((item) => [item.path, item.titel]));
+  const categoryLabel = (segment: string, index: number) =>
+    (index === 0 ? MAIN_CATEGORY_INFO[segment as AdminBlogMainCategory]?.label : undefined) ||
+    segment.replaceAll("-", " ");
+  const breadcrumbs = [
+    { name: "Startseite", path: "/" },
+    { name: "Blog", path: "/blog" },
+    ...segments.slice(0, -1).map((segment, index) => {
+      const currentPath = segments.slice(0, index + 1).join("/");
+      return { name: labels.get(currentPath) || categoryLabel(segment, index), path: `/blog/${currentPath}` };
+    }),
+    { name: page.titel, path: `/blog/${path}` },
+  ];
   const contentWidthClass = {
     narrow: "max-w-4xl",
     normal: "max-w-6xl",
@@ -201,6 +277,14 @@ async function BlogPageView({ page }: { page: BlogPage }) {
     (block) => block.type !== "cta" && block.type !== "contact",
   );
   const lead = blogLeadFocus(page);
+  // Ratgeber mit Ortsbezug verweisen sichtbar auf die passende Leistungsseite vor Ort
+  const localServiceCity = page.cityName ? cities.find((city) => city === page.cityName) : undefined;
+  const localServiceLink = localServiceCity
+    ? {
+        href: `/stadt/${slugify(localServiceCity)}/${lead.serviceKey}`,
+        label: cityServiceSearchPhrase(lead.serviceKey, localServiceCity),
+      }
+    : null;
   let ctaIndex = 0;
   /** Inhalt in Abschnitte teilen und dazwischen passende Anfrage-Blöcke zeigen. */
   const withCtas = <T,>(items: readonly T[], render: (chunk: T[]) => ReactNode) =>
@@ -254,11 +338,26 @@ async function BlogPageView({ page }: { page: BlogPage }) {
           )}
         </header>
 
+        {localServiceLink && (
+          <aside className='mx-auto -mt-6 w-full max-w-4xl px-5 sm:px-10'>
+            <Link
+              href={localServiceLink.href}
+              className='block rounded-md border border-current/10 p-5 transition-opacity hover:opacity-80'
+              style={{ borderColor: settings.headingColor }}>
+              <span className='block text-xs font-semibold uppercase tracking-wide opacity-70'>Hilfe vor Ort</span>
+              <span className='mt-1 block text-lg font-semibold underline underline-offset-4' style={{ color: settings.headingColor }}>
+                {localServiceLink.label}
+              </span>
+              <span className='mt-1 block text-sm opacity-80'>Leistungen, Ablauf und Anfrage bei den Umzugshelden</span>
+            </Link>
+          </aside>
+        )}
+
         {renderedServiceBlocks?.length ? (
           <CityServiceBlocksRenderer
             blocks={renderedServiceBlocks}
             cityName={cityName}
-            citySlug={cityName.toLocaleLowerCase("de").replace(/\s+/gu, "-")}
+            citySlug={slugify(cityName)}
             serviceKey={serviceKey}
             context={serviceContext}
             localSeo={localSeo}
@@ -320,20 +419,19 @@ async function BlogPageView({ page }: { page: BlogPage }) {
             />
           </div>
         </section>
-        <script
-          type='application/ld+json'
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "Article",
-              headline: page.titel,
-              description: page.meta_description || page.description,
-              image: page.thumbnailUrl || undefined,
-              mainEntityOfPage: { "@type": "WebPage", "@id": `/blog/${path}` },
-              datePublished: new Date(page.createdAt).toISOString(),
-              dateModified: new Date(page.updatedAt).toISOString(),
-            }),
-          }}
+        <JsonLd
+          graph={articleGraph({
+            type: "BlogPosting",
+            path: `/blog/${path}`,
+            headline: page.titel,
+            description: page.meta_description || page.description,
+            image: articleImage(page, renderedServiceBlocks),
+            datePublished: page.createdAt,
+            dateModified: page.updatedAt,
+            breadcrumbs,
+            section: MAIN_CATEGORY_INFO[page.mainCategory]?.label,
+            keywords: page.keywords,
+          })}
         />
       </article>
       <ScrollOfferPopup

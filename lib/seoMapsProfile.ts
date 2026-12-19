@@ -51,6 +51,12 @@ async function loadProfile(ownerId: string): Promise<SeoMapsProfile> {
   return profile;
 }
 
+/** Zuletzt gespeichertes Google-Profil ohne neue Abfrage (für öffentliche Seiten). */
+export async function readStoredMapsProfile(ownerId: string): Promise<SeoMapsProfile | null> {
+  const snapshot = await getAdminDatabase().collection(PROFILE_COLLECTION).doc(ownerId).get();
+  return snapshot.exists ? (snapshot.data() as SeoMapsProfile) : null;
+}
+
 /** Unser Google-Profil (einmal täglich abgefragt; parallele Analysen teilen sich die Abfrage). */
 export function getOwnMapsProfile(ownerId: string): Promise<SeoMapsProfile> {
   const pending = memory.get(ownerId);

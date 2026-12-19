@@ -1,5 +1,5 @@
 import ReviewCarousel from "@/components/reviews/ReviewCarousel";
-import type { Review } from "@/lib/reviewSettings";
+import { formatRatingValue, type GoogleRating, type Review } from "@/lib/reviewSettings";
 import {
   ArrowRight,
   BadgeCheck,
@@ -120,12 +120,11 @@ const faqs = [
   },
 ];
 
-function ratingSummary(reviews: Review[] | undefined) {
-  if (!reviews?.length) return null;
-  const average = reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length;
+function ratingSummary(googleRating: GoogleRating | undefined) {
+  if (!googleRating) return null;
   return {
-    average: average.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-    count: reviews.length,
+    average: formatRatingValue(googleRating.ratingValue),
+    count: googleRating.reviewCount,
   };
 }
 
@@ -136,8 +135,14 @@ const heroBenefits = [
   "Auf Wunsch Komplettservice",
 ];
 
-export default function UmzugLandingPage({ reviews }: { reviews?: Review[] }) {
-  const rating = ratingSummary(reviews);
+export default function UmzugLandingPage({
+  reviews,
+  googleRating,
+}: {
+  reviews?: Review[];
+  googleRating?: GoogleRating;
+}) {
+  const rating = ratingSummary(googleRating);
   return (
     <main>
       <section className='bg-navy text-white'>
@@ -153,7 +158,7 @@ export default function UmzugLandingPage({ reviews }: { reviews?: Review[] }) {
                     <Star key={index} size={14} fill='currentColor' />
                   ))}
                 </span>
-                {rating.average}/5 aus {rating.count} Kundenbewertungen
+                {rating.average}/5 aus {rating.count} Google-Rezensionen
               </a>
             ) : (
               <span className='inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-orange-200 sm:text-xs'>
@@ -214,7 +219,7 @@ export default function UmzugLandingPage({ reviews }: { reviews?: Review[] }) {
       </section>
 
       <div id='kundenstimmen' className='scroll-mt-4'>
-        <ReviewCarousel initialReviews={reviews} />
+        <ReviewCarousel initialReviews={reviews} googleRating={googleRating} />
       </div>
 
       <section className='border-b border-slate-200 bg-white'>

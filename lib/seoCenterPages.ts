@@ -5,6 +5,7 @@ import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { generateGeminiJson } from "@/lib/gemini";
+import { cityServiceSearchPhrase } from "@/lib/cityServiceSeo";
 import { generationSiteUrl } from "@/lib/generationPagePolicy";
 import { SEO_LANDING_PAGE_COLLECTION } from "@/lib/seoLandingPages";
 import { cities, cityCoordinates } from "@/statics/Lists";
@@ -17,15 +18,6 @@ const BLOG_COLLECTION = "blogPages_umzugshelden";
 const HOME_CITY = "Olpe";
 const SEARCH_RADIUS_KM = 10;
 const AI_KEYWORD_BATCH = 40;
-
-/** Suchbegriff je Dienstleistung, wie Kunden lokal suchen. */
-const SERVICE_KEYWORDS: Record<CityServiceKey, string> = {
-  umzugsservice: "Umzugsunternehmen",
-  entruempelung: "Entrümpelung",
-  anstricharbeiten: "Wände streichen lassen",
-  "moebel-service": "Möbelmontage",
-  "senior-umzug": "Seniorenumzug",
-};
 
 export function seoPageId(path: string) {
   return createHash("sha256").update(path).digest("hex").slice(0, 20);
@@ -131,7 +123,7 @@ export async function syncSeoPagesFromSitemap(ownerId: string) {
     }
     const { pageType, city, serviceKey } = classify(path);
     let keyword = "";
-    if (pageType === "stadt-service" && city && serviceKey) keyword = `${SERVICE_KEYWORDS[serviceKey]} ${city}`;
+    if (pageType === "stadt-service" && city && serviceKey) keyword = cityServiceSearchPhrase(serviceKey, city);
     else if (pageType === "stadt" && city) keyword = `Umzug und Entrümpelung ${city}`;
     else if (pageType === "blog") keyword = blogKeywords.get(path) ?? "";
     else if (pageType === "seo-landing") keyword = landingKeywords.get(path) ?? "";

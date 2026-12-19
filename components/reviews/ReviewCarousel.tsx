@@ -2,10 +2,24 @@
 
 import React, { useEffect, useState } from "react";
 import { Pause, Play, Star } from "lucide-react";
-import { reviewSettingsSchema, type Review } from "@/lib/reviewSettings";
+import { GOOGLE_BUSINESS_PROFILE_URL } from "@/lib/businessProfile";
+import {
+  formatRatingValue,
+  googleRatingOf,
+  reviewSettingsSchema,
+  type GoogleRating,
+  type Review,
+} from "@/lib/reviewSettings";
 import styles from "./ReviewCarousel.module.css";
 
-export function ReviewCarouselContent({ reviews }: { reviews: Review[] }) {
+export function ReviewCarouselContent({
+  reviews,
+  googleRating,
+}: {
+  reviews: Review[];
+  /** Gesamtwertung im Google-Profil; ohne Angabe keine Zeile. */
+  googleRating?: GoogleRating | null;
+}) {
   const [paused, setPaused] = useState(false);
   if (!reviews.length) return null;
   const moving = reviews.length > 1;
@@ -13,7 +27,21 @@ export function ReviewCarouselContent({ reviews }: { reviews: Review[] }) {
   return (
     <section aria-label='Kundenbewertungen' className='bg-slate-50 py-20 text-slate-900'>
       <div className='container mx-auto mb-10 flex flex-wrap items-center justify-between gap-4 px-4'>
-        <h2 className='font-sans text-3xl font-bold text-navy md:text-4xl'>Das sagen unsere Kunden</h2>
+        <div>
+          <h2 className='font-sans text-3xl font-bold text-navy md:text-4xl'>Das sagen unsere Kunden</h2>
+          {googleRating && (
+            <a
+              href={GOOGLE_BUSINESS_PROFILE_URL}
+              target='_blank'
+              rel='noopener noreferrer'
+              className='mt-2 inline-flex items-center gap-2 font-body text-slate-700 hover:underline'>
+              <Star aria-hidden='true' size={18} className='fill-amber-500 text-amber-500' />
+              {formatRatingValue(googleRating.ratingValue)} von 5 Sternen bei Google ·{" "}
+              {googleRating.reviewCount}{" "}
+              {googleRating.reviewCount === 1 ? "Rezension" : "Rezensionen"}
+            </a>
+          )}
+        </div>
         {moving && (
           <button
             type='button'
@@ -59,12 +87,15 @@ export function ReviewCarouselContent({ reviews }: { reviews: Review[] }) {
 
 export default function ReviewCarousel({
   initialReviews,
+  googleRating,
 }: {
   initialReviews?: Review[];
+  googleRating?: GoogleRating | null;
 }) {
   const [reviews, setReviews] = useState<Review[] | null>(
     initialReviews ?? null,
   );
+  const [loadedRating, setLoadedRating] = useState<GoogleRating | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -82,6 +113,7 @@ export default function ReviewCarousel({
         if (!response.ok) throw new Error(`Bewertungen: HTTP ${response.status}`);
         const settings = reviewSettingsSchema.parse(await response.json());
         setReviews(settings.reviews);
+        setLoadedRating(googleRatingOf(settings));
       } catch (error) {
         if (controller.signal.aborted) return;
         console.error("Bewertungen konnten nicht geladen werden:", error);
@@ -101,5 +133,5 @@ export default function ReviewCarousel({
     );
   }
   if (reviews === null) return <p role='status' className='p-6 text-center text-slate-600'>Bewertungen werden geladen ...</p>;
-  return <ReviewCarouselContent reviews={reviews} />;
+  return <ReviewCarouselContent reviews={reviews} googleRating={googleRating ?? loadedRating} />;
 }

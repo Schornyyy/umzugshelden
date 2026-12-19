@@ -1,6 +1,12 @@
 import { getPublicCityServiceDescriptions, getPublicResolvedCityLandingPage } from "@/lib/cityPublicData";
-import { getResolvedCityServiceFaqs } from "@/lib/cityServiceStructuredData";
-import { getPublicReviewSettings } from "@/lib/reviewSettingsServer";
+import {
+  getResolvedCityServiceFaqs,
+  getResolvedPageModifiedDate,
+} from "@/lib/cityServiceStructuredData";
+import {
+  getPublicGoogleRating,
+  getPublicReviewSettings,
+} from "@/lib/reviewSettingsServer";
 import { ABOUT_IMAGE } from "@/lib/cityDefaultImages";
 import { getCityImagePool } from "@/lib/cityImagePool";
 import { composeCityPageLayout, pickPageReviews } from "@/lib/cityPageLayout";
@@ -10,7 +16,6 @@ import ServiceSchema from "@/components/ServiceSchema";
 import { getDefaultCityServiceName } from "@/lib/cityServiceDefaults";
 import {
   assertCitySeoCoverage,
-  CITY_SERVICE_CONTENT_LAST_MODIFIED,
   getCityServiceSeoContent,
 } from "@/lib/cityServiceSeo";
 import {
@@ -96,6 +101,7 @@ async function loadCityLandingData(cityParam: string) {
     context,
     nearbyCityNames,
     reviews: reviewSettings.reviews,
+    googleRating: await getPublicGoogleRating(reviewSettings),
   };
 }
 
@@ -114,18 +120,22 @@ export default async function CityLandingPageData({
   const path = `/stadt/${encodeURIComponent(data.citySlug)}`;
   const pageReviews = pickPageReviews(data.reviews, data.citySlug);
   const serviceSummaries = await getPublicCityServiceDescriptions(data.citySlug);
-  const faqs = getResolvedCityServiceFaqs(
-    data.resolved.blocks,
-    data.context,
-    data.localSeo,
-  );
+  // Schema und Seite nutzen dieselben, tatsächlich angezeigten Blöcke
+  const layoutBlocks = composeCityPageLayout(data.resolved.blocks, {
+    images: await getCityImagePool(process.env.NEXT_PUBLIC_OWNERID?.trim() || "default", data.cityName),
+    cityName: data.cityName,
+    serviceLabel: "Umzug & Service",
+    aboutImage: ABOUT_IMAGE,
+  });
+  const faqs = getResolvedCityServiceFaqs(layoutBlocks, data.context, data.localSeo);
   return (
     <>
       <ServiceSchema
         name={`Umzugshelden in ${data.cityName}`}
         serviceType='Umzugs- und Renovierungsservice'
         description={resolveCityServiceText(
-          data.resolved.seo.schemaDescription,
+          // Meta-Beschreibung ist der geprüfte Kundentext; schemaDescription nur als Rückfall
+          data.resolved.seo.description || data.resolved.seo.schemaDescription,
           data.context,
         )}
         path={path}
@@ -137,32 +147,23 @@ export default async function CityLandingPageData({
           data.resolved.seo.imageAlt,
           data.context,
         )}
-        alternateNames={data.resolved.seo.keywords.map(
-          (keyword) =>
-            `${resolveCityServiceText(keyword, data.context)} ${data.cityName}`,
-        )}
         offers={CITY_SERVICE_KEYS.map(getDefaultCityServiceName)}
         breadcrumbs={[
           { name: "Startseite", path: "/" },
           { name: data.cityName, path },
         ]}
-        dateModified={CITY_SERVICE_CONTENT_LAST_MODIFIED}
+        dateModified={getResolvedPageModifiedDate(data.resolved)}
         faqs={faqs}
-        reviews={pageReviews}
       />
       <div data-page-content='true'>
       <CityServiceBlocksRenderer
-        blocks={composeCityPageLayout(data.resolved.blocks, {
-          images: await getCityImagePool(process.env.NEXT_PUBLIC_OWNERID?.trim() || "default", data.cityName),
-          cityName: data.cityName,
-          serviceLabel: "Umzug & Service",
-          aboutImage: ABOUT_IMAGE,
-        })}
+        blocks={layoutBlocks}
         cityName={data.cityName}
         citySlug={data.citySlug}
         context={data.context}
         localSeo={data.localSeo}
         reviews={pageReviews}
+        googleRating={data.googleRating}
         renderFaqSchema={false}
         serviceSummaries={serviceSummaries}
         leadFocus={{

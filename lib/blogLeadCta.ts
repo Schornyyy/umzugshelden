@@ -46,10 +46,14 @@ const CATEGORY_SERVICE: Record<string, CityServiceKey> = {
 };
 
 export function blogServiceKey(page: Pick<BlogPage, "serviceKey" | "mainCategory" | "titel" | "keywords" | "primaryKeyword">): CityServiceKey {
-  // Das Thema des Artikels zählt zuerst: generierte Blogs tragen oft pauschal "umzugsservice"
-  const topic = [page.titel, page.primaryKeyword, ...(page.keywords ?? [])].filter(Boolean).join(" ");
-  const match = TOPIC_RULES.find(([pattern]) => pattern.test(topic));
-  return match?.[1] ?? page.serviceKey ?? CATEGORY_SERVICE[page.mainCategory] ?? "umzugsservice";
+  // Das Thema des Artikels zählt zuerst: generierte Blogs tragen oft pauschal "umzugsservice".
+  // Titel vor Haupt-Keyword vor Neben-Keywords – ein Neben-Keyword wie „… für Senioren“
+  // macht aus einem Entrümpelungs-Ratgeber keinen Seniorenumzug.
+  for (const source of [page.titel, page.primaryKeyword, ...(page.keywords ?? [])]) {
+    const match = source ? TOPIC_RULES.find(([pattern]) => pattern.test(source)) : undefined;
+    if (match) return match[1];
+  }
+  return page.serviceKey ?? CATEGORY_SERVICE[page.mainCategory] ?? "umzugsservice";
 }
 
 /** Standardtexte je Leistung (ohne erfundene Zusagen; Rückruf-Versprechen kommt aus leadContact). */

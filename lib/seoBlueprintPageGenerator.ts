@@ -726,7 +726,8 @@ export async function generatePageFromSeoBlueprint(
       description: input.report.suggestedMetaDescription,
       image: input.image,
       imageAlt: input.imageAlt,
-      schemaDescription: input.report.summary,
+      // Kundentext, nicht die interne Analyse-Zusammenfassung (landet im JSON-LD)
+      schemaDescription: input.report.suggestedMetaDescription,
       keywords: [
         input.blueprint.primaryKeyword,
         ...input.blueprint.secondaryKeywords,
@@ -801,7 +802,8 @@ export function buildPageFromSeoSections(
       description: input.report.suggestedMetaDescription,
       image: input.image,
       imageAlt: input.imageAlt,
-      schemaDescription: input.report.summary,
+      // Kundentext, nicht die interne Analyse-Zusammenfassung (landet im JSON-LD)
+      schemaDescription: input.report.suggestedMetaDescription,
       keywords: [
         input.blueprint.primaryKeyword,
         ...input.blueprint.secondaryKeywords,

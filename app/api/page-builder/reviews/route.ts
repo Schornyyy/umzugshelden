@@ -1,7 +1,10 @@
 import { authorizeAdminOwner } from "@/lib/adminApiAuth";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { reviewSettingsSchema } from "@/lib/reviewSettings";
-import { getPublicReviewSettings } from "@/lib/reviewSettingsServer";
+import {
+  getPublicGoogleRating,
+  getPublicReviewSettings,
+} from "@/lib/reviewSettingsServer";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -20,7 +23,9 @@ function settingsDocument() {
 export async function GET() {
   try {
     const settings = await getPublicReviewSettings();
-    return NextResponse.json(settings, { headers: { "Cache-Control": "no-store" } });
+    // Aktuelle Google-Wertung mitliefern (Karussell und Admin-Felder zeigen denselben Wert)
+    const google = await getPublicGoogleRating(settings);
+    return NextResponse.json({ ...settings, google }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Bewertungen konnten nicht geladen werden:", error);
     return NextResponse.json({ error: "Bewertungen konnten nicht geladen werden." }, { status: 500 });
@@ -39,8 +44,8 @@ export async function PUT(request: Request) {
     }
     const settings = reviewSettingsSchema.parse(parsed.data);
     await settingsDocument().set(settings);
-    revalidatePath("/stadt", "layout");
-    revalidatePath("/landingpage/umzug");
+    // Bewertungen und Google-Wertung erscheinen auf Startseite, Leistungs-, Stadt- und Landingpages
+    revalidatePath("/", "layout");
     return NextResponse.json(settings);
   } catch (error) {
     console.error("Bewertungen konnten nicht gespeichert werden:", error);

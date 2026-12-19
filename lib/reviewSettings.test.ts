@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultReviewSettings, reviewSettingsSchema } from "./reviewSettings";
+import {
+  DEFAULT_GOOGLE_RATING,
+  defaultReviewSettings,
+  formatRatingValue,
+  googleRatingOf,
+  reviewSettingsSchema,
+} from "./reviewSettings";
 
 test("existing reviews remain available before central settings are saved", () => {
   const settings = reviewSettingsSchema.parse(defaultReviewSettings);
@@ -44,4 +50,24 @@ test("at most 100 review cards can be saved", () => {
   }));
   assert.equal(reviewSettingsSchema.safeParse({ reviews }).success, true);
   assert.equal(reviewSettingsSchema.safeParse({ reviews: [...reviews, { ...reviews[0], id: "extra" }] }).success, false);
+});
+
+test("Google rating falls back until it is saved in the admin", () => {
+  assert.deepEqual(googleRatingOf({}), DEFAULT_GOOGLE_RATING);
+  assert.deepEqual(
+    googleRatingOf({ google: { ratingValue: 4.8, reviewCount: 12 } }),
+    { ratingValue: 4.8, reviewCount: 12 },
+  );
+  assert.equal(formatRatingValue(4.7), "4,7");
+  assert.equal(formatRatingValue(5), "5,0");
+});
+
+test("Google rating is validated when saved", () => {
+  for (const google of [{ ratingValue: 6, reviewCount: 10 }, { ratingValue: 4.7, reviewCount: 0 }, { ratingValue: 4.7, reviewCount: 1.5 }]) {
+    assert.equal(reviewSettingsSchema.safeParse({ reviews: [], google }).success, false);
+  }
+  assert.deepEqual(
+    reviewSettingsSchema.parse({ reviews: [], google: { ratingValue: 4.7, reviewCount: 10 } }).google,
+    { ratingValue: 4.7, reviewCount: 10 },
+  );
 });

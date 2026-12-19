@@ -10,7 +10,7 @@ const services = [
   { label: "Anstricharbeiten", href: "/anstricharbeiten" },
   { label: "Möbel Ab- & Aufbau", href: "/moebel-service" },
   { label: "Seniorenumzug", href: "/senior-umzug" },
-  { label: "Entrümpelung", href: "/entruempelung" },
+  { label: "Entrümpelung", href: "/entrümpelung" },
 ];
 
 const Navbar = () => {

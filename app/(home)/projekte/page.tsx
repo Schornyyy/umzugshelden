@@ -1,7 +1,9 @@
+import JsonLd from "@/components/JsonLd";
 import ProjectCard from "@/components/projects/ProjectCard";
 import { generationSiteUrl } from "@/lib/generationPagePolicy";
-import { toProjectCard } from "@/lib/projects";
+import { projectPath, toProjectCard } from "@/lib/projects";
 import { listPublishedProjects } from "@/lib/projectPublicData";
+import { collectionPageGraph } from "@/lib/structuredData";
 import { FolderOpen } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -20,6 +22,22 @@ export default async function ProjectsPage() {
 
   return (
     <main>
+      <JsonLd
+        graph={collectionPageGraph({
+          path: "/projekte",
+          name: "Unsere Projekte",
+          description:
+            "Einblicke in ausgewählte Projekte der Umzugshelden: Umzüge, Entrümpelungen, Möbelmontagen und Anstricharbeiten aus der Region.",
+          breadcrumbs: [
+            { name: "Startseite", path: "/" },
+            { name: "Projekte", path: "/projekte" },
+          ],
+          items: projects.map((project) => ({
+            name: project.title,
+            path: projectPath(project.slug),
+          })),
+        })}
+      />
       <section className='relative overflow-hidden bg-navy text-white'>
         <div className='absolute -right-24 -top-24 h-80 w-80 rounded-full bg-primary/20 blur-3xl' />
         <div className='relative container mx-auto px-4 py-16 md:py-24'>

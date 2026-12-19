@@ -4,16 +4,19 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { remainingApiTime } from "@/lib/apiDeadline";
 import { serviceGenerationRules } from "@/lib/cityServiceContentPolicy";
-import { fetchMapsRanking, fetchOrganicSerp, isDirectoryDomain, ownDomain, resolveGoogleRedirect } from "@/lib/dataForSeo";
+import { DataForSeoAuthError, fetchMapsRanking, fetchOrganicSerp, isDirectoryDomain, ownDomain, resolveGoogleRedirect } from "@/lib/dataForSeo";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { GeminiInvalidJsonError, generateGeminiJson } from "@/lib/gemini";
 import { geminiSchema } from "@/lib/geminiSchema";
+import { cachedSeoKeywordRows } from "@/lib/seoCenterKeywords";
 import { SEO_PAGE_COLLECTION } from "@/lib/seoCenterPages";
 import { seoLengthField, truncateAtWord } from "@/lib/seoGeneratedContent";
 import { diagnoseMaps, mapsKeywordFor } from "@/lib/seoMapsDiagnosis";
 import { getOwnMapsProfile } from "@/lib/seoMapsProfile";
 import { analyzeSeoPageContent } from "@/lib/seoPageAnalyzer";
 import { blockOutline, readSeoPageBlocks } from "@/lib/seoPageTarget";
+import { researchKeywordsForPage } from "@/lib/seoKeywordResearch";
+import { searchQueriesForPage } from "@/lib/seoKeywordReport";
 import { analyzeTerms } from "@/lib/seoTermAnalysis";
 import type { SeoPageMetrics } from "@/types/city/SeoAnalysis";
 import type {
@@ -31,6 +34,8 @@ const TOP_COMPETITORS = 5;
 /** Weitere Kandidaten, falls eine Top-Seite nicht abrufbar ist (Bot-Schutz, PDF …). */
 const COMPETITOR_CANDIDATES = 8;
 const COMPETITOR_TIMEOUT_MS = 8_000;
+/** Google Maps ist für die Analyse verzichtbar – länger nicht warten. */
+const MAPS_TIMEOUT_MS = 20_000;
 const RANK_HISTORY_LIMIT = 52;
 const EXCERPT_CHARS = 900;
 
@@ -250,11 +255,14 @@ export async function auditSeoPage(ownerId: string, pageId: string, deadlineAt: 
   // Google Maps aus Sicht eines Suchenden in der Stadt, mit dem Gattungs-Keyword der Leistung
   const mapsKeyword = mapsKeywordFor(page);
 
-  const [serp, maps, own, blocks] = await Promise.all([
+  const [serp, maps, own, blocks, keywordRows, researchKeywords] = await Promise.all([
     fetchOrganicSerp({ keyword: page.keyword, locationCoordinate: page.locationCoordinate }),
     mapsKeyword
-      ? fetchMapsRanking({ keyword: mapsKeyword, locationCoordinate: page.locationCoordinate }).catch((error) => {
-          console.warn("Maps ranking failed", page.path, error);
+      ? // Maps ist eine Zugabe: höchstens 20 s warten, damit Zeit für den KI-Bericht bleibt
+        fetchMapsRanking({ keyword: mapsKeyword, locationCoordinate: page.locationCoordinate, timeoutMs: MAPS_TIMEOUT_MS }).catch((error: unknown) => {
+          // Abgelehnte Zugangsdaten betreffen die ganze Analyse – weiterreichen statt ohne Maps fortfahren
+          if (error instanceof DataForSeoAuthError) throw error;
+          console.warn(`SEO audit: ${page.path} ohne Google Maps – ${error instanceof Error ? error.message : String(error)}`);
           return null;
         })
       : Promise.resolve(null),
@@ -263,7 +271,11 @@ export async function auditSeoPage(ownerId: string, pageId: string, deadlineAt: 
       return null;
     }),
     readSeoPageBlocks(ownerId, page),
+    cachedSeoKeywordRows(ownerId),
+    researchKeywordsForPage(ownerId, page.id),
   ]);
+  // Echte Suchanfragen aus der Search Console: wofür Google die Seite schon zeigt bzw. zeigen soll
+  const searchQueries = searchQueriesForPage(keywordRows, page);
 
   // Top 5 der Konkurrenz: echte Anbieter- und Ratgeberseiten vor Verzeichnissen;
   // fällt eine Seite aus, rückt die nächste nach
@@ -343,6 +355,8 @@ Vorgehen:
 6. subScores 0–100: content (Tiefe/Themen vs. Top 5), relevance (Keyword/Terme/Suchintention), technical (Title, Meta, H-Struktur, Schema, Bilder), local (Ortsbezug, Maps, NAP), conversion (CTA, Vertrauen, Kontakt). score = Gesamtbewertung.
 7. optimizationPlan (max. 12 Einträge, wichtigste zuerst): Plan für UNSERE Seite auf Ebene der Pagebuilder-Blöcke (ourBlocks). Nur Blöcke, an denen sich etwas ändern soll: "überarbeiten" oder "entfernen" (dünn, doppelt, irrelevant) mit blockId aus ourBlocks; neue Abschnitte mit "neu", blockId = id des Blocks, NACH dem eingefügt werden soll (oder null). target = konkrete Maßnahme in einem Satz (z. B. „Leistungsblock um Halteverbotszone und Einpackservice ergänzen“), nicht der Feldname. Hero, Kontakt, Nachbarorte, andere Leistungen und Standortblöcke nie entfernen. Ohne ourBlocks: nur "neu"-Einträge.
 8. issues: konkrete Probleme nach Wirkung sortiert; fix: "meta" (Title/Description), "content" (Inhalte), "faq", "manual" (Technik, Backlinks, Google-Unternehmensprofil, Bewertungen).
+9. searchQueries = echte Google-Suchanfragen der letzten 28 Tage aus der Search Console (Impressionen, Klicks, Ø Position, previousPosition = Zeitraum davor). Sie zeigen, wofür Google die Seite schon zeigt und was Suchende wirklich eingeben. Anfragen mit Kaufabsicht (intent "money") haben Vorrang vor Informationssuchen. Größter Hebel: viele Impressionen bei Position > 3. Impressionen ohne Klicks deuten auf einen schwachen Title/Description. matchesKeyword = false: Google zeigt die Seite dafür, sie ist aber nicht darauf ausgerichtet – nur aufgreifen, wenn es zur Suchintention der Seite passt (z. B. Synonym, Ortsteil, Teilleistung), sonst ignorieren; nie das Thema der Seite verschieben. otherPagePath = eine andere eigene Seite erhält bisher die Impressionen; diese Seite soll die Anfrage übernehmen. Berücksichtige die wichtigsten Anfragen in recommendedTitle, recommendedH1, optimizationPlan, contentGaps und faqSuggestions – sinngemäß und natürlich formuliert, keine Aneinanderreihung von Suchbegriffen. Leere Liste = noch keine Daten.
+10. researchKeywords = Haupt- und Nebenkeywords dieser Seite mit echtem Suchvolumen (Google Ads, Suchen pro Monat; exact=false: Synonym derselben Leistung im selben Ort, z. B. Haushaltsauflösung zu Entrümpelung). Das Seiten-Keyword bleibt vorn im Title; das gefragteste Nebenkeyword passt oft in Title-Ende, H1 oder Description. Die übrigen gehören in Zwischenüberschriften, Text und FAQ – mit eigenem kurzen Abschnitt, wenn ein Synonym viel gesucht wird. Nie Keywords aneinanderreihen.
 recommendedTitle max. 60 Zeichen mit Keyword vorn, recommendedMetaDescription 120–155 Zeichen mit Nutzen und Handlungsaufforderung.
 contentGaps: Themen, die uns fehlen (Überschrift + Briefing). faqSuggestions: Fragen, die Suchende stellen, mit Antwort. localSeo: Maßnahmen für lokale Sichtbarkeit.
 Erfinde keine Fakten über die Umzugshelden (Preise, Garantien, Jahre, Bewertungen, Öffnungszeiten, Kontaktdaten) und plane keine Inhalte, die solche Zusagen erfordern. Keine Links auf fremde Seiten empfehlen. Kein Markdown.
@@ -363,6 +377,8 @@ ${REPORT_JSON_FORMAT}`,
       top10: serp.results.map(({ rank, domain, title, description, isOwn }) => ({ rank, domain, title, description, isOwn })),
       top5Analysis: competitors.map((entry, index) => promptProfile(competitorProfiles[index], entry.text)),
       terms,
+      searchQueries,
+      researchKeywords,
       googleMaps: maps
         ? {
             keyword: mapsKeyword,
@@ -409,6 +425,8 @@ ${REPORT_JSON_FORMAT}`,
     competitorMetrics: competitors.map((entry) => ({ ...entry.metrics, rank: entry.rank })),
     competitorAnalysis,
     report,
+    ...(searchQueries.length ? { searchQueries } : {}),
+    ...(researchKeywords.length ? { researchKeywords } : {}),
     costUsd: serp.cost + (maps?.cost ?? 0),
     createdAt: now,
   };

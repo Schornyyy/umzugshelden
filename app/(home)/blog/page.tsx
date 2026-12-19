@@ -1,3 +1,5 @@
+import JsonLd from "@/components/JsonLd";
+import { collectionPageGraph } from "@/lib/structuredData";
 import {
   listPublicBlogPages,
   listPublicBlogSubcategories,
@@ -50,6 +52,22 @@ export default async function BlogOverview() {
 
   return (
     <main className='mx-auto max-w-6xl space-y-10 px-4 py-10'>
+      <JsonLd
+        graph={collectionPageGraph({
+          path: "/blog",
+          name: "Blog & Ratgeber",
+          description:
+            "Alle Ratgeber und Blogbeiträge zu Umzug, Streicharbeiten, Möbelservice und Entrümpelung.",
+          breadcrumbs: [
+            { name: "Startseite", path: "/" },
+            { name: "Blog", path: "/blog" },
+          ],
+          items: categories.map((category) => ({
+            name: category.label,
+            path: `/blog/${category.key}`,
+          })),
+        })}
+      />
       <header className='space-y-3'>
         <p className='text-sm font-semibold uppercase tracking-wide text-green-700'>
           Wissen & Planung

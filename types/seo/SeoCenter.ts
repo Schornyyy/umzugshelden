@@ -238,6 +238,10 @@ export interface SeoCenterAudit {
   competitorAnalysis?: SeoCompetitorAnalysis;
   competitorMetrics: Array<SeoPageMetrics & { rank: number }>;
   report: SeoAiReport;
+  /** Echte Suchanfragen aus der Search Console, die in Analyse und Umbau eingeflossen sind. */
+  searchQueries?: SeoPageSearchQuery[];
+  /** Haupt- und Nebenkeywords mit Suchvolumen (Google Ads) aus der Keyword-Recherche. */
+  researchKeywords?: SeoPageResearchKeyword[];
   metaAppliedAt?: number;
   contentAppliedAt?: number;
   /** Ergebnis der KI-Neustrukturierung (Backup in seoCenterRewrites). */
@@ -329,6 +333,30 @@ export interface SeoKeywordRow {
   intent: "money" | "info" | "brand";
   /** Nennt einen Ort aus dem Einsatzgebiet (oder „in der Nähe“). */
   local: boolean;
+}
+
+/** Keyword mit Suchvolumen, das eine Seite (mit) abdecken soll. */
+export interface SeoPageResearchKeyword {
+  keyword: string;
+  volume: number | null;
+  cpc: number | null;
+  position: number | null;
+  /** true = Ziel-Keyword der Seite deckt es ab; false = Nebenkeyword (Synonym der Leistung im Ort). */
+  exact: boolean;
+}
+
+/** Suchanfrage aus der Search Console, für die eine Seite optimiert wird. */
+export interface SeoPageSearchQuery {
+  query: string;
+  impressions: number;
+  clicks: number;
+  position: number | null;
+  previousPosition: number | null;
+  intent: "money" | "info";
+  /** Das Ziel-Keyword der Seite deckt die Anfrage ab (sonst zeigt Google die Seite nur dafür). */
+  matchesKeyword: boolean;
+  /** Eigene Seite, die derzeit die meisten Impressionen erhält, falls es eine andere ist. */
+  otherPagePath: string | null;
 }
 
 export interface SeoKeywordReport {
