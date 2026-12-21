@@ -2,6 +2,7 @@ import "server-only";
 
 import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
+import { FIRM_LOCATION } from "@/lib/businessProfile";
 import { serviceGenerationRules } from "@/lib/cityServiceContentPolicy";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { generateGeminiJson } from "@/lib/gemini";
@@ -88,7 +89,7 @@ function parseRewrite(response: unknown) {
 /** Belegbare Fakten, auf die sich die KI stützen darf (alles andere wird nicht behauptet). */
 const COMPANY_FACTS = {
   name: "Umzugshelden",
-  location: "Olpe (Sauerland), Einsatz in der Region",
+  location: `Firmensitz ${FIRM_LOCATION}, Einsatz im Kreis Olpe, im Siegerland und Umgebung`,
   services: ["Umzugsservice (Privat- und Firmenumzüge)", "Entrümpelung und Haushaltsauflösung", "Anstricharbeiten (Schönheitsreparaturen)", "Möbel-Service (Ab- und Aufbau, Montage)", "Seniorenumzug"],
   contact: "Anfrage über das Formular oder per Telefon auf der Seite – keine Kontaktdaten in Texte schreiben.",
 };
@@ -97,6 +98,7 @@ const COMPANY_FACTS = {
 function analysisBrief(audit: SeoCenterAudit) {
   const { report, competitorAnalysis } = audit;
   return {
+    diagnosis: audit.diagnosis?.findings ?? [],
     searchIntent: report.searchIntent,
     recommendedH1: report.recommendedH1,
     optimizationPlan: report.optimizationPlan ?? [],
@@ -130,10 +132,13 @@ export async function applySeoRewrite(ownerId: string, auditId: string, timeoutM
     maxOutputTokens: 12_288,
     thinkingBudget: 0,
     publicText: "write",
-    systemInstruction: `Du bist SEO-Redakteur und baust eine bestehende Pagebuilder-Seite eines regionalen Umzugs- und Dienstleistungsunternehmens (Umzugshelden, Olpe) so um, dass sie für das Keyword besser ist als die Top 5 bei Google.
+    systemInstruction: `Du bist SEO-Redakteur und baust eine bestehende Pagebuilder-Seite eines regionalen Umzugs- und Dienstleistungsunternehmens (Umzugshelden, Sitz ${FIRM_LOCATION}) so um, dass sie für das Keyword besser ist als die Top 5 bei Google.
 Grundlage ist die Wettbewerbsanalyse (analysis) mit Block-Plan, Konkurrenz-Stärken, fehlenden Themen und Termen.
 analysis.searchQueries sind echte Suchanfragen aus der Google Search Console (Kaufabsicht zuerst). Überschriften, Texte und FAQ so schreiben, dass diese Anfragen klar beantwortet werden – sinngemäß und in natürlichen Sätzen, nie als Liste von Suchbegriffen. Anfragen mit matchesKeyword = false nur aufgreifen, wenn sie zum Thema der Seite passen.
 analysis.researchKeywords sind Haupt- und Nebenkeywords mit echtem Suchvolumen pro Monat: Synonyme mit viel Volumen bekommen eine eigene Zwischenüberschrift oder einen kurzen Abschnitt, die übrigen kommen natürlich im Text vor.
+
+analysis.diagnosis sind belegte Befunde (Search Console, Google-Index, Top 5). Behebe zuerst die mit severity "hoch". Ist unsere Seite länger als die Top 5, kürze: allgemeine Absätze entfernen oder zusammenführen, statt neue Abschnitte anzulegen.
+Ortsteile, Straßen und Entfernungen nur nennen, wenn sie schon auf der Seite stehen; nie einen Firmensitz oder ein Büro im Ort behaupten, wenn es nicht der Firmensitz ist.
 
 Du lieferst NUR Änderungen, unveränderte Blöcke lässt du weg:
 - updates: bestehende Blöcke (blockId aus blocks) inhaltlich verbessern. fields enthält nur die zu ändernden Textfelder mit GENAU derselben Struktur wie im Block (String bleibt String, Liste von Strings bleibt Liste von Strings, Liste von Objekten behält dieselben Schlüssel). Felder, die nicht im Block stehen, gibt es nicht.

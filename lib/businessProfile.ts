@@ -16,6 +16,9 @@ export const BUSINESS_HOURS = {
   label: "Mo. – Sa.: 08:00 – 18:00",
 } as const;
 
+/** Firmensitz – so auch in allen KI-Vorgaben (nie „Sitz in Olpe“ o. Ä. behaupten). */
+export const FIRM_LOCATION = "Drolshagen (Kreis Olpe)";
+
 /** Beschreibung angelehnt an den Text im Google-Profil. */
 export const BUSINESS_DESCRIPTION =
   "Umzugshelden aus Drolshagen: Umzüge, Seniorenumzüge, Entrümpelungen, Haushaltsauflösungen, Möbelmontage und Anstricharbeiten im Kreis Olpe und im Siegerland.";
@@ -38,3 +41,6 @@ export const CORE_SERVICE_CITIES = [
   "Freudenberg",
   "Plettenberg",
 ] as const;
+
+/** Orte im Footer (auf jeder Seite): Siegen hat mit Abstand die meiste Nachfrage, danach der Kreis Olpe. */
+export const FOOTER_CITIES = ["Siegen", "Olpe", "Attendorn", "Lennestadt", "Drolshagen", "Wenden", "Meinerzhagen", "Plettenberg"] as const;

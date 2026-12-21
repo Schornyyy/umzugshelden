@@ -1,10 +1,11 @@
 import { isMoneyPage } from "@/lib/seoIntent";
+import { unreadByGoogle } from "@/lib/seoPageDiagnosis";
 import type { SeoCenterPage, SeoGscTotals, SeoKeywordRow } from "@/types/seo/SeoCenter";
 import type { SeoMoneyLoopVerdict } from "@/types/seo/SeoMoneyLoop";
 
 export type MoneyCandidate = { pageId: string; path: string; keyword: string; priority: number; reason: string };
 
-type CandidatePage = Pick<SeoCenterPage, "id" | "path" | "pageType" | "keyword" | "editable" | "inSitemap" | "score" | "lastAuditId" | "rankHistory">;
+type CandidatePage = Pick<SeoCenterPage, "id" | "path" | "pageType" | "keyword" | "editable" | "inSitemap" | "score" | "lastAuditId" | "rankHistory" | "gsc" | "index">;
 
 /** Positionsverlust laut Rank-Tracking (positiv = schlechter geworden), null ohne Vergleich. */
 export function rankDrop(history: SeoCenterPage["rankHistory"]) {
@@ -21,6 +22,8 @@ export function rankDrop(history: SeoCenterPage["rankHistory"]) {
  * Wählt die Money Pages, deren Überarbeitung am meisten Anfragen verspricht:
  * Kaufabsicht-Anfragen auf Platz 4–30 (knapp vor Seite 1 bzw. am unteren Ende),
  * Positionsverluste, schwache Scores und noch nie analysierte Seiten.
+ * Seiten, deren letzte Fassung Google noch nicht gelesen hat, bleiben unangetastet – ein weiterer
+ * Umbau wäre wirkungslos und die Erfolgskontrolle würde die alte Fassung messen.
  * Seiten aus `blockedPageIds` (kürzlich geändert, Erfolgskontrolle läuft) bleiben unangetastet.
  */
 export function selectMoneyCandidates(
@@ -41,7 +44,7 @@ export function selectMoneyCandidates(
   });
 
   return pages
-    .filter((page) => isMoneyPage(page) && page.editable && page.inSitemap && page.keyword && !options.blockedPageIds.has(page.id))
+    .filter((page) => isMoneyPage(page) && page.editable && page.inSitemap && page.keyword && !options.blockedPageIds.has(page.id) && !unreadByGoogle(page.index))
     .map((page) => {
       const reasons: string[] = [];
       let priority = 0;
@@ -57,7 +60,8 @@ export function selectMoneyCandidates(
         priority += Math.min(150, potential.clicks * 6);
         reasons.push(`+${potential.clicks.toLocaleString("de-DE")} Klicks/Monat möglich: ${potential.reason}`);
       }
-      const drop = rankDrop(page.rankHistory);
+      // Verluste zeigt die Search Console (steckt in potential); der SERP-Einzeltest zählt nur ohne GSC-Daten
+      const drop = page.gsc?.impressions ? null : rankDrop(page.rankHistory);
       if (drop !== null && drop >= 3) {
         priority += Math.min(60, 20 + drop * 3);
         reasons.push(`${drop} Plätze verloren`);

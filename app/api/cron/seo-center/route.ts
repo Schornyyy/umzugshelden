@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authorizeCronRequest } from "@/lib/adminApiAuth";
 import { restartWeeklyAutopilot, runManualContentStep, runSeoAutopilotStep, seoAutopilotReference } from "@/lib/seoAutopilot";
 import { runRankTracking, runSeoStep, seoRunReference } from "@/lib/seoCenterRun";
+import { refreshDueIndexStatuses } from "@/lib/seoIndexStatus";
 import { refreshDueKeywordResearch } from "@/lib/seoKeywordResearch";
 import { runSeoMoneyLoop } from "@/lib/seoMoneyLoop";
 
@@ -39,7 +40,7 @@ async function runWorkers(step: () => Promise<StepResult>, deadlineAt: number) {
  * Arbeitet den SEO-Autopiloten bzw. einen laufenden Analyse-/Umsetzungs-Lauf ab;
  * danach kommen von Hand angestoßene Ratgeber; ist nichts aktiv, startet der wöchentliche Autopilot (falls aktiviert), sonst
  * einmal täglich die Money-Page-Automatik; dazwischen läuft das Rank-Tracking
- * (Money Pages alle 3 Tage, übrige Seiten wöchentlich).
+ * (Money Pages alle 3 Tage, übrige Seiten wöchentlich) und die Prüfung, welche Seiten Google kennt.
  */
 export async function GET(request: Request) {
   const deadlineAt = Date.now() + WORK_BUDGET_MS;
@@ -75,7 +76,8 @@ export async function GET(request: Request) {
     if (research) return NextResponse.json({ success: true, mode: "keyword-research", messages: [research] });
     const moneyLoop = await runSeoMoneyLoop(ownerId);
     if (moneyLoop) return NextResponse.json({ success: true, mode: "money-loop", ...moneyLoop });
-    return NextResponse.json({ success: true, mode: "rank-tracking", ...(await runRankTracking(ownerId, deadlineAt)) });
+    const [ranks, index] = await Promise.all([runRankTracking(ownerId, deadlineAt), refreshDueIndexStatuses(ownerId, deadlineAt)]);
+    return NextResponse.json({ success: true, mode: "rank-tracking", ...ranks, index });
   } catch (error) {
     console.error("SEO cron failed", error);
     return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Fehler" }, { status: 500 });

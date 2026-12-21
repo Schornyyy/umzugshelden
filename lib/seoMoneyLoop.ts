@@ -10,6 +10,7 @@ import { getSeoPerformance } from "@/lib/seoCenterPerformance";
 import { enqueueSeoApply, runRankTracking, seoRunReference } from "@/lib/seoCenterRun";
 import { evaluateMoneyChange, selectMoneyCandidates, type MoneyCandidate } from "@/lib/seoMoneyLoopPlan";
 import { isMoneyPage } from "@/lib/seoIntent";
+import { googlePosition, unreadByGoogle } from "@/lib/seoPageDiagnosis";
 import { readSeoKeywordResearch } from "@/lib/seoKeywordResearch";
 import { researchCities } from "@/lib/seoKeywordResearchPlan";
 import { buildSeoOpportunities } from "@/lib/seoOpportunities";
@@ -58,7 +59,10 @@ async function claimDailyRun(ownerId: string, force: boolean) {
   });
 }
 
-type PageTotals = Map<string, { gsc: SeoGscTotals; rank: number | null }>;
+type PageTotals = Map<string, { gsc: SeoGscTotals; rank: number | null; index: SeoCenterPage["index"] }>;
+
+const pageTotals = (pages: SeoCenterPage[]): PageTotals =>
+  new Map(pages.map((page) => [page.id, { gsc: page.gsc ?? EMPTY_TOTALS, rank: googlePosition(page).value, index: page.index }]));
 type RewriteBackup = Awaited<ReturnType<typeof listRewriteBackupsSince>>[number];
 
 const changeKey = (change: Pick<SeoMoneyLoopChange, "pageId" | "startedAt">) => `${change.pageId}:${change.startedAt}`;
@@ -100,7 +104,13 @@ const VERDICT_TEXT: Record<SeoMoneyLoopChange["verdict"], string> = {
 /** Erfolgskontrolle aller Änderungen, deren Wartezeit vorbei ist. */
 async function evaluateDueChanges(ownerId: string, state: SeoMoneyLoopState, totals: PageTotals, log: string[]) {
   const waitMs = state.settings.evaluateAfterDays * DAY_MS;
-  const due = state.changes.filter((change) => change.verdict === "pending" && Date.now() - change.startedAt >= waitMs);
+  const waited = state.changes.filter((change) => change.verdict === "pending" && Date.now() - change.startedAt >= waitMs);
+  // Erst bewerten, wenn Google die geänderte Fassung gelesen hat – sonst würde die alte Fassung gemessen
+  const due = waited.filter((change) => {
+    const index = totals.get(change.pageId)?.index;
+    return !index || !unreadByGoogle({ ...index, contentUpdatedAt: null }, change.startedAt);
+  });
+  if (waited.length > due.length) log.push(`${waited.length - due.length} Änderungen noch nicht bewertet: Google hat die neuen Fassungen noch nicht gelesen.`);
   if (!due.length) return state.changes;
   const backups = await listRewriteBackupsSince(ownerId, Math.min(...due.map((change) => change.startedAt)));
   const evaluated = new Map<string, SeoMoneyLoopChange>();
@@ -113,7 +123,7 @@ async function evaluateDueChanges(ownerId: string, state: SeoMoneyLoopState, tot
 }
 
 function newChange(page: SeoCenterPage, reason: string, startedAt: number): SeoMoneyLoopChange {
-  return { pageId: page.id, path: page.path, keyword: page.keyword, reason, startedAt, baseline: page.gsc ?? EMPTY_TOTALS, rankBefore: page.rank, verdict: "pending" };
+  return { pageId: page.id, path: page.path, keyword: page.keyword, reason, startedAt, baseline: page.gsc ?? EMPTY_TOTALS, rankBefore: googlePosition(page).value, verdict: "pending" };
 }
 
 /**
@@ -143,7 +153,9 @@ export async function runSeoMoneyLoop(ownerId: string, options: { force?: boolea
   const log: string[] = [];
   const performance = await getSeoPerformance(ownerId, { force: true });
   const pages = await listSeoPages(ownerId);
-  const totalsByPage = new Map(pages.map((page) => [page.id, { gsc: page.gsc ?? EMPTY_TOTALS, rank: page.rank }]));
+  const totalsByPage = pageTotals(pages);
+  const unread = pages.filter((page) => page.inSitemap && isMoneyPage(page) && unreadByGoogle(page.index)).length;
+  if (unread) log.push(`${unread} Money Pages ausgelassen: Google kennt ihre aktuelle Fassung noch nicht.`);
 
   let changes = state.changes;
   if (performance.gsc.status === "ok") changes = await evaluateDueChanges(ownerId, state, totalsByPage, log);
@@ -265,7 +277,7 @@ export async function updateSeoMoneyChange(ownerId: string, target: { pageId: st
     // aktuelle Search-Console-Werte (höchstens 6 h alt); von Hand wird nie automatisch zurückgesetzt
     await getSeoPerformance(ownerId);
     const pages = await listSeoPages(ownerId);
-    next = await evaluateChange(ownerId, change, new Map(pages.map((page) => [page.id, { gsc: page.gsc ?? EMPTY_TOTALS, rank: page.rank }])), backups, false);
+    next = await evaluateChange(ownerId, change, pageTotals(pages), backups, false);
     const days = Math.round((Date.now() - change.startedAt) / DAY_MS);
     if (days < state.settings.evaluateAfterDays) next = { ...next, detail: `${next.detail} (vorläufig nach ${days} Tagen)` };
   }

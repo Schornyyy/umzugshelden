@@ -35,8 +35,48 @@ export interface SeoCenterPage {
   openIssues: number;
   /** Google-Search-Console-Werte der letzten 30 Tage. */
   gsc?: SeoGscTotals & { updatedAt: number };
+  /** Ist die Seite im Google-Index und kennt Google die aktuelle Fassung? */
+  index?: SeoIndexStatus;
   createdAt: number;
   updatedAt: number;
+}
+
+/** Ergebnis der URL-Prüfung in der Search Console. */
+export interface SeoIndexStatus {
+  indexed: boolean;
+  /** Statustext von Google, z. B. „Gefunden – zurzeit nicht indexiert“. */
+  coverage: string;
+  /** Letzter Besuch von Google; null = Seite wurde nie gelesen. */
+  lastCrawlAt: number | null;
+  /** Von Google gewählte Hauptadresse (Pfad, bei fremder Domain die volle URL). */
+  googleCanonical: string | null;
+  /** Letzte Änderung der Inhalte zum Zeitpunkt der Prüfung. */
+  contentUpdatedAt: number | null;
+  checkedAt: number;
+}
+
+/** Google-Platz: Search Console, ersatzweise die SERP-Einzelabfrage. */
+export interface SeoPagePosition {
+  value: number | null;
+  source: "gsc" | "serp" | null;
+  impressions: number;
+}
+
+export interface SeoDiagnosisFinding {
+  source: "Google-Index" | "Search Console" | "Top 5" | "Google Maps";
+  severity: "hoch" | "mittel" | "niedrig";
+  problem: string;
+  evidence: string;
+  fix: string;
+}
+
+/** Was an der Seite schlecht ist – belegt aus Index, Search Console, Top 5 und Maps. */
+export interface SeoPageDiagnosis {
+  position: SeoPagePosition;
+  index: SeoIndexStatus | null;
+  findings: SeoDiagnosisFinding[];
+  /** Grund, warum ein weiterer Umbau gerade nichts bringt (Google kennt die letzte Fassung nicht). */
+  rewriteBlockedReason: string | null;
 }
 
 export interface SeoGscTotals {
@@ -238,6 +278,8 @@ export interface SeoCenterAudit {
   competitorAnalysis?: SeoCompetitorAnalysis;
   competitorMetrics: Array<SeoPageMetrics & { rank: number }>;
   report: SeoAiReport;
+  /** Belegte Diagnose (Index, Search Console, Top 5, Maps) – Grundlage für KI-Bericht und Umbau. */
+  diagnosis?: SeoPageDiagnosis;
   /** Echte Suchanfragen aus der Search Console, die in Analyse und Umbau eingeflossen sind. */
   searchQueries?: SeoPageSearchQuery[];
   /** Haupt- und Nebenkeywords mit Suchvolumen (Google Ads) aus der Keyword-Recherche. */

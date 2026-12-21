@@ -1,5 +1,6 @@
 import type { SeoCannibalGroup, SeoContentGap, SeoImproveCandidate } from "@/types/seo/SeoAutopilot";
 import { isLocalQuery, isMoneyPage, keywordIntent } from "@/lib/seoIntent";
+import { unreadByGoogle } from "@/lib/seoPageDiagnosis";
 import type { SeoCenterPage } from "@/types/seo/SeoCenter";
 
 /**
@@ -8,7 +9,7 @@ import type { SeoCenterPage } from "@/types/seo/SeoCenter";
  */
 
 export type QueryPageRow = { keys: string[]; clicks: number; impressions: number; position: number };
-type PlanPage = Pick<SeoCenterPage, "id" | "path" | "keyword" | "editable" | "rank" | "inSitemap" | "pageType">;
+type PlanPage = Pick<SeoCenterPage, "id" | "path" | "keyword" | "editable" | "rank" | "inSitemap" | "pageType" | "gsc" | "index">;
 
 export function pathOfUrl(url: string) {
   try {
@@ -108,7 +109,8 @@ export function findCannibalization(rows: QueryPageRow[], pages: PlanPage[], opt
 /**
  * Seiten, die schon ranken, aber besser sein könnten – Money Pages zuerst.
  * Gewertet werden Search-Console-Zeilen auf Position 4–20 (Kaufabsicht: 4–30, weil dort jeder Platz Anfragen bringt),
- * ergänzt um Seiten auf Google-Platz 4–10 laut letzter Analyse.
+ * ergänzt um Seiten auf Google-Platz 4–10 laut SERP-Test, solange die Search Console keine Daten hat.
+ * Seiten, deren letzte Fassung Google noch nicht gelesen hat, werden ausgelassen.
  */
 export function findImprovements(rows: QueryPageRow[], pages: PlanPage[], limit: number): SeoImproveCandidate[] {
   const byPath = new Map(pages.map((page) => [page.path, page]));
@@ -130,13 +132,13 @@ export function findImprovements(rows: QueryPageRow[], pages: PlanPage[], limit:
     .filter(([, entry]) => entry.impressions >= 10 || entry.money >= 3)
     .flatMap(([path, entry]) => {
       const page = byPath.get(path);
-      if (!page?.editable) return [];
+      if (!page?.editable || unreadByGoogle(page.index)) return [];
       const position = Math.round((entry.weighted / entry.impressions) * 10) / 10;
       const moneyNote = entry.money ? `, davon ${entry.money} mit Kaufabsicht` : "";
       return [{ candidate: { pageId: page.id, path, keyword: page.keyword, position, impressions: entry.impressions, reason: `Ø Position ${position} bei ${entry.impressions} Impressionen${moneyNote} (${entry.queries.slice(0, 3).join(", ")})` }, money: isMoneyPage(page), moneyImpressions: entry.money }];
     });
   const fromRank = pages
-    .filter((page) => page.editable && page.inSitemap && page.rank !== null && page.rank >= 4 && page.rank <= 10)
+    .filter((page) => page.editable && page.inSitemap && !page.gsc?.impressions && !unreadByGoogle(page.index) && page.rank !== null && page.rank >= 4 && page.rank <= 10)
     .map((page) => ({ candidate: { pageId: page.id, path: page.path, keyword: page.keyword, position: page.rank, impressions: 0, reason: `Google-Platz ${page.rank} für „${page.keyword}“` }, money: isMoneyPage(page), moneyImpressions: 0 }));
   const seen = new Set<string>();
   return [...fromGsc, ...fromRank]

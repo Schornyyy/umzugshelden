@@ -8,12 +8,15 @@ import { DataForSeoAuthError, fetchMapsRanking, fetchOrganicSerp, isDirectoryDom
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { GeminiInvalidJsonError, generateGeminiJson } from "@/lib/gemini";
 import { geminiSchema } from "@/lib/geminiSchema";
+import { FIRM_LOCATION } from "@/lib/businessProfile";
 import { cachedSeoKeywordRows } from "@/lib/seoCenterKeywords";
 import { SEO_PAGE_COLLECTION } from "@/lib/seoCenterPages";
 import { seoLengthField, truncateAtWord } from "@/lib/seoGeneratedContent";
+import { refreshIndexStatus } from "@/lib/seoIndexStatus";
 import { diagnoseMaps, mapsKeywordFor } from "@/lib/seoMapsDiagnosis";
 import { getOwnMapsProfile } from "@/lib/seoMapsProfile";
 import { analyzeSeoPageContent } from "@/lib/seoPageAnalyzer";
+import { diagnoseSeoPage, googlePosition, keywordQuery } from "@/lib/seoPageDiagnosis";
 import { blockOutline, readSeoPageBlocks } from "@/lib/seoPageTarget";
 import { researchKeywordsForPage } from "@/lib/seoKeywordResearch";
 import { searchQueriesForPage } from "@/lib/seoKeywordReport";
@@ -255,7 +258,7 @@ export async function auditSeoPage(ownerId: string, pageId: string, deadlineAt: 
   // Google Maps aus Sicht eines Suchenden in der Stadt, mit dem Gattungs-Keyword der Leistung
   const mapsKeyword = mapsKeywordFor(page);
 
-  const [serp, maps, own, blocks, keywordRows, researchKeywords] = await Promise.all([
+  const [serp, maps, own, blocks, keywordRows, researchKeywords, index] = await Promise.all([
     fetchOrganicSerp({ keyword: page.keyword, locationCoordinate: page.locationCoordinate }),
     mapsKeyword
       ? // Maps ist eine Zugabe: höchstens 20 s warten, damit Zeit für den KI-Bericht bleibt
@@ -273,6 +276,10 @@ export async function auditSeoPage(ownerId: string, pageId: string, deadlineAt: 
     readSeoPageBlocks(ownerId, page),
     cachedSeoKeywordRows(ownerId),
     researchKeywordsForPage(ownerId, page.id),
+    refreshIndexStatus(ownerId, page).catch((error: unknown) => {
+      console.warn(`SEO audit: ${page.path} ohne Indexstatus – ${error instanceof Error ? error.message : String(error)}`);
+      return page.index ?? null;
+    }),
   ]);
   // Echte Suchanfragen aus der Search Console: wofür Google die Seite schon zeigt bzw. zeigen soll
   const searchQueries = searchQueriesForPage(keywordRows, page);
@@ -335,6 +342,21 @@ export async function auditSeoPage(ownerId: string, pageId: string, deadlineAt: 
       ? diagnoseMaps({ keyword: mapsKeyword, location: page.locationName, center: { lat: centerLat, lng: centerLng }, results: maps.results, ownRank: maps.ownRank, profile: mapsProfile })
       : null;
 
+  // Belegte Diagnose: Platzierung und Anfragen aus der Search Console, Vergleich mit den Top 5 aus dem SERP
+  const position = googlePosition({ gsc: page.gsc, rank: serp.ownRank });
+  const diagnosis = diagnoseSeoPage({
+    page,
+    position,
+    index,
+    queries: searchQueries,
+    serp: serp.results,
+    serpFeatures: serp.features,
+    isPortal: isDirectoryDomain,
+    competitors: competitorAnalysis,
+    ownMapsRank: maps?.ownRank ?? null,
+    maps: mapsDiagnosis,
+  });
+
   const serviceKey = page.pageType === "stadt-service" ? serviceKeyOf(page.path) : undefined;
   const requestReport = () => generateGeminiJson({
     temperature: 0.2,
@@ -343,8 +365,12 @@ export async function auditSeoPage(ownerId: string, pageId: string, deadlineAt: 
     thinkingBudget: 0,
     publicText: "write",
     responseSchema: REPORT_RESPONSE_SCHEMA,
-    systemInstruction: `Du bist Senior-SEO-Berater (Arbeitsweise wie SISTRIX Optimizer + Content-Assistent) für Local SEO eines regionalen Umzugs- und Dienstleistungsunternehmens (Umzugshelden, Sitz Olpe).
-Ziel: Unsere Seite soll für das Keyword aus Sicht des Ortes besser sein als die Top 5.
+    systemInstruction: `Du bist Senior-SEO-Berater (Arbeitsweise wie SISTRIX Optimizer + Content-Assistent) für Local SEO eines regionalen Umzugs- und Dienstleistungsunternehmens (Umzugshelden, Sitz ${FIRM_LOCATION}).
+Ziel: Unsere Seite soll für das Keyword aus Sicht des Ortes besser sein als die Top 5 und mehr Anfragen aus der Region bringen.
+
+Datenquellen: Platzierung, Einblendungen und Klicks gelten ausschließlich aus der Google Search Console (ourPage.position, searchQueries). Die SERP-Daten (top10, top5Analysis) zeigen nur, wer vorne steht und was diese Seiten besser machen.
+diagnosis = belegte Befunde zu unserer Seite. Sie sind verbindlich: summary nennt zuerst die schwersten Befunde (severity "hoch"), issues und optimizationPlan beheben sie, nichts davon widersprechen. Sagt ein Befund, dass Google die Seite nicht kennt oder die letzte Fassung nicht gelesen hat, ist das das Hauptproblem – nicht der Text.
+Textmenge ist kein Ziel: Sind wir deutlich länger als die Top 5, plane Kürzungen ("entfernen"/"überarbeiten") statt neuer Abschnitte.
 
 Vorgehen:
 1. Suchintention bestimmen (searchIntent).
@@ -359,7 +385,7 @@ Vorgehen:
 10. researchKeywords = Haupt- und Nebenkeywords dieser Seite mit echtem Suchvolumen (Google Ads, Suchen pro Monat; exact=false: Synonym derselben Leistung im selben Ort, z. B. Haushaltsauflösung zu Entrümpelung). Das Seiten-Keyword bleibt vorn im Title; das gefragteste Nebenkeyword passt oft in Title-Ende, H1 oder Description. Die übrigen gehören in Zwischenüberschriften, Text und FAQ – mit eigenem kurzen Abschnitt, wenn ein Synonym viel gesucht wird. Nie Keywords aneinanderreihen.
 recommendedTitle max. 60 Zeichen mit Keyword vorn, recommendedMetaDescription 120–155 Zeichen mit Nutzen und Handlungsaufforderung.
 contentGaps: Themen, die uns fehlen (Überschrift + Briefing). faqSuggestions: Fragen, die Suchende stellen, mit Antwort. localSeo: Maßnahmen für lokale Sichtbarkeit.
-Erfinde keine Fakten über die Umzugshelden (Preise, Garantien, Jahre, Bewertungen, Öffnungszeiten, Kontaktdaten) und plane keine Inhalte, die solche Zusagen erfordern. Keine Links auf fremde Seiten empfehlen. Kein Markdown.
+Erfinde keine Fakten über die Umzugshelden (Preise, Garantien, Jahre, Bewertungen, Öffnungszeiten, Kontaktdaten) und plane keine Inhalte, die solche Zusagen erfordern. Leistungen nur einplanen, wenn sie auf unserer Seite stehen – nie Leistungen der Konkurrenz übernehmen (z. B. Lagerung, Einlagerung, Klaviertransport). Keine Links auf fremde Seiten empfehlen. Kein Markdown.
 ${serviceKey ? serviceGenerationRules(serviceKey).join("\n") : ""}
 Antworte ausschließlich als JSON:
 ${REPORT_JSON_FORMAT}`,
@@ -369,9 +395,10 @@ ${REPORT_JSON_FORMAT}`,
       ourPage: {
         url: page.url,
         pageType: page.pageType,
-        rank: serp.ownRank,
+        position: { ...position, keyword: keywordQuery(searchQueries, page.keyword)?.position ?? null },
         profile: ownProfile ? promptProfile(ownProfile, own?.text ?? "") : "nicht abrufbar",
       },
+      diagnosis: diagnosis.findings,
       ourBlocks: outline ?? "Seite ohne Pagebuilder-Blöcke",
       serpFeatures: serp.features,
       top10: serp.results.map(({ rank, domain, title, description, isOwn }) => ({ rank, domain, title, description, isOwn })),
@@ -425,6 +452,7 @@ ${REPORT_JSON_FORMAT}`,
     competitorMetrics: competitors.map((entry) => ({ ...entry.metrics, rank: entry.rank })),
     competitorAnalysis,
     report,
+    diagnosis,
     ...(searchQueries.length ? { searchQueries } : {}),
     ...(researchKeywords.length ? { researchKeywords } : {}),
     costUsd: serp.cost + (maps?.cost ?? 0),

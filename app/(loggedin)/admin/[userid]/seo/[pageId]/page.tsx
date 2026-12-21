@@ -3,6 +3,7 @@
 import { auditSeoPageNow, checkSeoPageRankAction, getSeoPageDetail, getSeoPagePerformanceAction } from "@/actions/seoCenterActions";
 import { getAdminIdToken } from "@/lib/adminIdToken";
 import { rankLabel, scoreTone, SEO_PAGE_TYPE_LABELS } from "@/lib/seoCenterLabels";
+import { googlePosition } from "@/lib/seoPageDiagnosis";
 import type { SeoCenterAudit, SeoCenterPage, SeoPerformance } from "@/types/seo/SeoCenter";
 import { ArrowLeft, ExternalLink, Gauge, LoaderCircle, RefreshCw } from "lucide-react";
 import Link from "next/link";
@@ -12,6 +13,7 @@ import SeoPerformancePanel from "../_components/SeoPerformancePanel";
 import { SEO_OWNER_ID } from "../_components/useSeoCenter";
 import SeoApplyPanel from "./_components/SeoApplyPanel";
 import SeoAuditDetails from "./_components/SeoAuditDetails";
+import SeoDiagnosisPanel from "./_components/SeoDiagnosisPanel";
 
 /** Positionsverlauf als kleine Linie (Platz 1 oben, „nicht in Top 10“ unten). */
 function RankHistory({ page }: { page: SeoCenterPage }) {
@@ -26,7 +28,7 @@ function RankHistory({ page }: { page: SeoCenterPage }) {
       <svg width={width} height={height} className='overflow-visible' role='img' aria-label='Positionsverlauf'>
         <path d={path} fill='none' stroke='currentColor' strokeWidth={2} className='text-blue-600' />
       </svg>
-      <figcaption className='text-xs text-slate-500'>Verlauf der letzten {points.length} Prüfungen</figcaption>
+      <figcaption className='text-xs text-slate-500'>SERP-Test: letzte {points.length} Prüfungen</figcaption>
     </figure>
   );
 }
@@ -94,6 +96,8 @@ export default function SeoPageDetailPage() {
       : <p className='flex items-center gap-2 text-slate-600'><LoaderCircle className='animate-spin' size={18} /> Wird geladen …</p>;
   }
 
+  const position = googlePosition(page);
+
   return (
     <main className='mx-auto w-full max-w-7xl space-y-5 pb-12'>
       <header className='flex flex-wrap items-start justify-between gap-4'>
@@ -108,8 +112,8 @@ export default function SeoPageDetailPage() {
         </div>
         <div className='flex flex-wrap items-center gap-4'>
           <div className='text-center'>
-            <p className='text-xs text-slate-500'>Position</p>
-            <p className='text-2xl font-bold'>{rankLabel(page.rank)}</p>
+            <p className='text-xs text-slate-500'>{position.source === "serp" ? "Platz (SERP-Test)" : "Ø Platz (Search Console)"}</p>
+            <p className='text-2xl font-bold'>{rankLabel(position.value)}</p>
           </div>
           <div className='text-center'>
             <p className='text-xs text-slate-500'>Score</p>
@@ -120,9 +124,9 @@ export default function SeoPageDetailPage() {
             type='button'
             disabled={rankChecking}
             onClick={() => void checkRank()}
-            title='Aktuelle Google-Position für das Keyword abfragen'
+            title='Einzelne Google-Suche aus Sicht des Ortes – maßgeblich ist die Search Console'
             className='inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700 disabled:opacity-50'>
-            {rankChecking ? <LoaderCircle className='h-4 w-4 animate-spin' /> : <Gauge className='h-4 w-4' />} Ranking prüfen
+            {rankChecking ? <LoaderCircle className='h-4 w-4 animate-spin' /> : <Gauge className='h-4 w-4' />} SERP-Test
           </button>
           <a href={page.url} target='_blank' rel='noreferrer' className='inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700'>
             Seite <ExternalLink size={14} />
@@ -145,6 +149,11 @@ export default function SeoPageDetailPage() {
       {audit ? (
         <>
           <p className='text-xs text-slate-500'>Analyse vom {new Date(audit.createdAt).toLocaleString("de-DE")} · Kosten {audit.costUsd.toFixed(3)} $</p>
+          {audit.diagnosis ? (
+            <SeoDiagnosisPanel diagnosis={audit.diagnosis} />
+          ) : (
+            <p className='rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600'>Diese Analyse ist älter. „Neu analysieren“ zeigt die Diagnose aus Search Console und Top 5.</p>
+          )}
           <SeoApplyPanel key={audit.id} ownerId={ownerId} page={page} audit={audit} onApplied={load} />
           <SeoAuditDetails audit={audit} />
         </>

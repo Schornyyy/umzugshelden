@@ -150,6 +150,18 @@ export async function readSeoPageBlocks(ownerId: string, page: SeoCenterPage) {
   }
 }
 
+/** Letzte Änderung der gespeicherten Inhalte (statische Seiten und Seiten ohne Dokument: null). */
+export async function readSeoPageUpdatedAt(ownerId: string, page: SeoCenterPage) {
+  if (!page.editable) return null;
+  try {
+    const value = (await (await resolveTarget(ownerId, page)).reference.get()).get("updatedAt");
+    const time = typeof value === "number" ? value : typeof value?.toMillis === "function" ? value.toMillis() : Date.parse(String(value ?? ""));
+    return Number.isFinite(time) ? (time as number) : null;
+  } catch {
+    return null;
+  }
+}
+
 const TEXT_KEYS = ["heading", "title", "text", "intro", "description", "paragraphs", "cards", "items", "steps", "factors"] as const;
 
 /** Kompakte Gliederung der Pagebuilder-Blöcke für KI-Prompts (id, Typ, Überschrift, Textauszug). */

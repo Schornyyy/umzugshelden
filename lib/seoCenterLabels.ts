@@ -17,7 +17,7 @@ export const SEO_PRIORITY_STYLES = {
 } as const;
 
 export function rankLabel(rank: number | null | undefined) {
-  return rank ? `#${rank}` : "–";
+  return rank ? `#${rank.toLocaleString("de-DE", { maximumFractionDigits: 1 })}` : "–";
 }
 
 export function scoreTone(score: number | null | undefined) {

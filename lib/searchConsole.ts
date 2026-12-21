@@ -76,6 +76,29 @@ export async function querySearchAnalytics(body: {
   return json.rows ?? [];
 }
 
+export type UrlInspection = { verdict: string; coverageState: string; lastCrawlTime: string | null; googleCanonical: string | null };
+
+/** URL-Prüfung: Ist die Seite im Google-Index, wann war Google zuletzt da? (max. 2.000 am Tag) */
+export async function inspectUrl(url: string): Promise<UrlInspection> {
+  const token = await getGoogleAccessToken(SCOPE);
+  const response = await fetch("https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ inspectionUrl: url, siteUrl: searchConsoleSiteUrl(), languageCode: "de" }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(20_000),
+  });
+  const json = (await response.json()) as { inspectionResult?: { indexStatusResult?: Partial<UrlInspection> }; error?: { message?: string } };
+  if (!response.ok) throw setupError(response.status, json.error?.message ?? `HTTP ${response.status}`);
+  const result = json.inspectionResult?.indexStatusResult;
+  return {
+    verdict: result?.verdict ?? "VERDICT_UNSPECIFIED",
+    coverageState: result?.coverageState ?? "unbekannt",
+    lastCrawlTime: result?.lastCrawlTime ?? null,
+    googleCanonical: result?.googleCanonical ?? null,
+  };
+}
+
 export function isoDate(date: Date) {
   return date.toISOString().slice(0, 10);
 }

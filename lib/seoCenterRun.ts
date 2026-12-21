@@ -12,6 +12,7 @@ import { listSeoPages, SEO_PAGE_COLLECTION } from "@/lib/seoCenterPages";
 import { isMoneyPage } from "@/lib/seoIntent";
 import { diagnoseMaps, MAPS_DISTANCE_BANDS } from "@/lib/seoMapsDiagnosis";
 import { getOwnMapsProfile } from "@/lib/seoMapsProfile";
+import { googlePosition } from "@/lib/seoPageDiagnosis";
 import type { SeoCenterAudit, SeoCenterPage, SeoCenterRun, SeoMapsFactor, SeoRunMode, SeoSiteSummary } from "@/types/seo/SeoCenter";
 
 const RUN_COLLECTION = "seoCenterRuns";
@@ -378,7 +379,9 @@ export async function buildSeoSiteSummary(ownerId: string): Promise<SeoSiteSumma
   const pages = (await listSeoPages(ownerId)).filter((page) => page.inSitemap);
   const audits = await loadLatestAudits(pages);
   const scored = pages.filter((page) => typeof page.score === "number");
-  const withRankInfo = pages.filter((page) => page.rankCheckedAt);
+  // Platzierung aus der Search Console, nur ohne Daten aus dem SERP-Test
+  const withRankInfo = pages.filter((page) => page.gsc?.impressions || page.rankCheckedAt).map((page) => ({ page, position: googlePosition(page).value }));
+  const placed = (min: number, max: number) => withRankInfo.filter(({ position }) => position !== null && position > min && position <= max);
 
   const competitorMap = new Map<string, { appearances: number; bestRank: number }>();
   for (const audit of audits) {
@@ -460,17 +463,16 @@ export async function buildSeoSiteSummary(ownerId: string): Promise<SeoSiteSumma
     audited: audits.length,
     averageScore: scored.length ? Math.round(scored.reduce((sum, page) => sum + (page.score ?? 0), 0) / scored.length) : null,
     rankDistribution: {
-      top3: withRankInfo.filter((page) => page.rank !== null && page.rank <= 3).length,
-      top10: withRankInfo.filter((page) => page.rank !== null && page.rank > 3 && page.rank <= 10).length,
-      top30: 0,
-      notRanked: withRankInfo.filter((page) => page.rank === null).length,
+      top3: placed(0, 3).length,
+      top10: placed(3, 10).length,
+      top30: placed(10, 30).length,
+      notRanked: withRankInfo.filter(({ position }) => position === null || position > 30).length,
       unknown: pages.length - withRankInfo.length,
     },
-    quickWins: pages
-      .filter((page) => page.rank !== null && page.rank >= 4 && page.rank <= 10)
-      .sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99))
+    quickWins: placed(3, 10)
+      .sort((left, right) => left.position! - right.position!)
       .slice(0, 20)
-      .map((page) => ({ pageId: page.id, path: page.path, keyword: page.keyword, rank: page.rank!, score: page.score })),
+      .map(({ page, position }) => ({ pageId: page.id, path: page.path, keyword: page.keyword, rank: position!, score: page.score })),
     competitorDomains: [...competitorMap.entries()]
       .map(([domain, value]) => ({ domain, ...value }))
       .sort((left, right) => right.appearances - left.appearances)

@@ -2,7 +2,11 @@ import { Separator } from "@/components/ui/separator";
 import { ClockIcon, MailIcon, PhoneIcon } from "lucide-react";
 import Link from "next/link";
 import React from "react";
-import { BUSINESS_HOURS } from "@/lib/businessProfile";
+import { BUSINESS_HOURS, FOOTER_CITIES } from "@/lib/businessProfile";
+import { cityServiceSearchPhrase } from "@/lib/cityServiceSeo";
+import { slugify } from "@/utils/slugify";
+
+const FOOTER_CITY_SERVICES = ["umzugsservice", "entruempelung"] as const;
 
 const Footer = () => {
   return (
@@ -104,52 +108,25 @@ const Footer = () => {
           </nav>
         </div>
 
-        {/* Gebiet */}
+        {/* Gebiet: Leistung + Ort als Linktext, damit die Leistungsseiten internes Gewicht bekommen */}
         <div className='flex flex-col gap-4'>
           <h4 className='font-sans font-semibold text-white text-lg'>
-            Einsatzgebiet
+            Vor Ort
           </h4>
           <Separator className='bg-white/20' />
-          <nav className='flex flex-col gap-2 font-body text-gray-300 text-sm'>
-            <Link
-              href='/stadt/olpe'
-              className='hover:text-primary transition-colors'>
-              Olpe
-            </Link>
-            <Link
-              href='/stadt/attendorn'
-              className='hover:text-primary transition-colors'>
-              Attendorn
-            </Link>
-            <Link
-              href='/stadt/lennestadt'
-              className='hover:text-primary transition-colors'>
-              Lennestadt
-            </Link>
-            <Link
-              href='/stadt/finnentrop'
-              className='hover:text-primary transition-colors'>
-              Finnentrop
-            </Link>
-            <Link
-              href='/stadt/drolshagen'
-              className='hover:text-primary transition-colors'>
-              Drolshagen
-            </Link>
-            <Link
-              href='/stadt/wenden'
-              className='hover:text-primary transition-colors'>
-              Wenden
-            </Link>
-            <Link
-              href='/stadt/kirchhundem'
-              className='hover:text-primary transition-colors'>
-              Kirchhundem
-            </Link>
-            <Link
-              href='/stadt/plettenberg'
-              className='hover:text-primary transition-colors'>
-              Plettenberg
+          <nav className='grid grid-cols-2 gap-x-6 gap-y-2 font-body text-gray-300 text-sm'>
+            {FOOTER_CITIES.flatMap((city) =>
+              FOOTER_CITY_SERVICES.map((serviceKey) => (
+                <Link
+                  key={`${city}-${serviceKey}`}
+                  href={`/stadt/${slugify(city)}/${serviceKey}`}
+                  className='hover:text-primary transition-colors'>
+                  {cityServiceSearchPhrase(serviceKey, city)}
+                </Link>
+              )),
+            )}
+            <Link href='/stadt' className='col-span-2 hover:text-primary transition-colors'>
+              Alle Orte im Einsatzgebiet
             </Link>
           </nav>
         </div>

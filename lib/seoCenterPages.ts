@@ -5,6 +5,7 @@ import { XMLParser } from "fast-xml-parser";
 import { z } from "zod";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { generateGeminiJson } from "@/lib/gemini";
+import { FIRM_LOCATION } from "@/lib/businessProfile";
 import { cityServiceSearchPhrase } from "@/lib/cityServiceSeo";
 import { generationSiteUrl } from "@/lib/generationPagePolicy";
 import { SEO_LANDING_PAGE_COLLECTION } from "@/lib/seoLandingPages";
@@ -78,7 +79,7 @@ async function suggestKeywords(pages: Array<{ path: string; pageType: SeoPageTyp
       timeoutMs: 45_000,
       maxOutputTokens: 4_096,
       thinkingBudget: 0,
-      systemInstruction: `Du bist SEO-Stratege für die Umzugshelden, ein regionales Umzugs- und Dienstleistungsunternehmen mit Sitz in Olpe (Sauerland/Südwestfalen).
+      systemInstruction: `Du bist SEO-Stratege für die Umzugshelden, ein regionales Umzugs- und Dienstleistungsunternehmen mit Sitz in ${FIRM_LOCATION} (Sauerland/Südwestfalen).
 Lege für jede Seite genau ein Haupt-Keyword fest, für das die Seite bei Google ranken soll: so, wie Kunden tatsächlich suchen (deutsch, kleingeschrieben oder natürlich geschrieben, 2–5 Wörter).
 Lokale Dienstleistungsseiten bekommen einen Ortsbezug zu Olpe. Rechtliche Seiten (Impressum, Datenschutz, AGB) bekommen das Markenkeyword "umzugshelden".
 Keine zwei Seiten dürfen dasselbe Keyword bekommen.

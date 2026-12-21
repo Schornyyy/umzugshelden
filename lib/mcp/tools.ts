@@ -214,6 +214,7 @@ export const TOOLS: ToolDefinition[] = [
           inSitemap: page.inSitemap,
           score: page.score,
           rank: page.rank,
+          index: page.index ?? null,
           openIssues: page.openIssues,
           lastAuditId: page.lastAuditId,
           gsc: page.gsc ? { clicks: page.gsc.clicks, impressions: page.gsc.impressions, ctr: page.gsc.ctr, position: page.gsc.position } : null,

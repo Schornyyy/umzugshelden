@@ -7,13 +7,14 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { isMoneyPage } from "@/lib/seoIntent";
 import { rankDrop } from "@/lib/seoMoneyLoopPlan";
+import { googlePosition, unreadByGoogle } from "@/lib/seoPageDiagnosis";
 import { applyConfirmText, formatClicks, formatNumber, Pagination } from "./SeoUi";
 
 type SortKey = "potential" | "volume" | "path" | "score" | "rank" | "issues" | "clicks" | "impressions";
 /** Chance einer Seite (aus dem Tab „Chancen“) und ihr Suchvolumen laut Keyword-Recherche. */
 export type PagePotential = { clicks: number; valueEur: number; summary: string; volume: number };
 type TypeFilter = SeoPageType | "all" | "money";
-type Condition = "all" | "potential" | "demand" | "weak" | "improvable" | "notTop10" | "lostRank" | "noClicks" | "unaudited";
+type Condition = "all" | "potential" | "demand" | "weak" | "improvable" | "notIndexed" | "unread" | "notTop10" | "lostRank" | "noClicks" | "unaudited";
 
 /** Zustand einer Seite – woran sie verbessert werden sollte. */
 const CONDITIONS: Array<{ key: Condition; label: string; test: (page: SeoCenterPage, potential?: PagePotential) => boolean }> = [
@@ -27,7 +28,9 @@ const CONDITIONS: Array<{ key: Condition; label: string; test: (page: SeoCenterP
   },
   { key: "weak", label: "Schwach (Score unter 70)", test: (page) => page.score !== null && page.score < 70 },
   { key: "improvable", label: "Ausbaufähig (Score unter 80)", test: (page) => page.score !== null && page.score < 80 },
-  { key: "notTop10", label: "Nicht in den Top 10", test: (page) => Boolean(page.rankCheckedAt) && (page.rank === null || page.rank > 10) },
+  { key: "notIndexed", label: "Nicht im Google-Index", test: (page) => page.index?.indexed === false },
+  { key: "unread", label: "Änderung von Google noch nicht gelesen", test: (page) => Boolean(page.index?.indexed && unreadByGoogle(page.index)) },
+  { key: "notTop10", label: "Nicht in den Top 10", test: (page) => Boolean(page.gsc || page.rankCheckedAt) && (googlePosition(page).value ?? 100) > 10 },
   { key: "lostRank", label: "Position verloren (3+ Plätze)", test: (page) => (rankDrop(page.rankHistory) ?? 0) >= 3 },
   { key: "noClicks", label: "Impressionen, aber keine Klicks", test: (page) => (page.gsc?.impressions ?? 0) >= 20 && (page.gsc?.clicks ?? 0) === 0 },
   { key: "unaudited", label: "Noch nie analysiert", test: (page) => !page.lastAuditId },
@@ -37,6 +40,7 @@ const CONDITIONS: Array<{ key: Condition; label: string; test: (page: SeoCenterP
 const PRESETS: Array<{ label: string; type: TypeFilter; condition: Condition; sort: SortKey }> = [
   { label: "Größtes Potenzial", type: "money", condition: "potential", sort: "potential" },
   { label: "Money Pages mit Nachfrage, nicht Top 3", type: "money", condition: "demand", sort: "impressions" },
+  { label: "Money Pages nicht im Google-Index", type: "money", condition: "notIndexed", sort: "volume" },
   { label: "Schwache Money Pages", type: "money", condition: "weak", sort: "score" },
   { label: "Money Pages mit Positionsverlust", type: "money", condition: "lostRank", sort: "impressions" },
   { label: "Money Pages ohne Klicks", type: "money", condition: "noClicks", sort: "impressions" },
@@ -45,6 +49,13 @@ const PRESETS: Array<{ label: string; type: TypeFilter; condition: Condition; so
 
 const matchesType = (page: SeoCenterPage, type: TypeFilter) => type === "all" || (type === "money" ? isMoneyPage(page) : page.pageType === type);
 const conditionTest = (condition: Condition) => CONDITIONS.find((entry) => entry.key === condition)!.test;
+
+function IndexCell({ page }: { page: SeoCenterPage }) {
+  if (!page.index) return <span className='text-slate-400'>–</span>;
+  const unread = unreadByGoogle(page.index);
+  if (!page.index.indexed) return <span className='font-semibold text-red-700' title={page.index.coverage}>fehlt</span>;
+  return unread ? <span className='text-amber-700' title={unread}>alte Fassung</span> : <span className='text-emerald-700'>aktuell</span>;
+}
 
 function RankTrend({ page }: { page: SeoCenterPage }) {
   const ranks = page.rankHistory.map((entry) => entry.rank ?? 11);
@@ -147,7 +158,7 @@ export default function SeoPagesTable({
         if (sort === "potential") return (potential.get(right.id)?.clicks ?? 0) - (potential.get(left.id)?.clicks ?? 0) || (left.score ?? 999) - (right.score ?? 999);
         if (sort === "volume") return (potential.get(right.id)?.volume ?? 0) - (potential.get(left.id)?.volume ?? 0);
         if (sort === "path") return left.path.localeCompare(right.path, "de");
-        if (sort === "rank") return (left.rank ?? 999) - (right.rank ?? 999);
+        if (sort === "rank") return (googlePosition(left).value ?? 999) - (googlePosition(right).value ?? 999);
         if (sort === "issues") return right.openIssues - left.openIssues;
         if (sort === "clicks") return (right.gsc?.clicks ?? -1) - (left.gsc?.clicks ?? -1);
         if (sort === "impressions") return (right.gsc?.impressions ?? -1) - (left.gsc?.impressions ?? -1);
@@ -253,7 +264,7 @@ export default function SeoPagesTable({
         <Pagination page={currentPage} pageSize={pageSize} total={rows.length} onPage={setPageNumber} onPageSize={(size) => { setPageSize(size); setPageNumber(1); }} />
       </div>
       <div className='mt-3 overflow-x-auto'>
-        <table className='w-full min-w-[1180px] text-left text-sm'>
+        <table className='w-full min-w-[1280px] text-left text-sm'>
           <thead className='text-xs uppercase text-slate-500'>
             <tr>
               <th className='py-2 pr-2'>
@@ -270,12 +281,13 @@ export default function SeoPagesTable({
               <th className='py-2 pr-3'>Keyword</th>
               <th className='py-2 pr-3' title='Geschätzte Mehr-Klicks pro Monat in den Top 3 (Tab „Chancen“)'>Potenzial</th>
               <th className='py-2 pr-3' title='Suchen pro Monat für die Keywords dieser Seite (Keyword-Recherche)'>Suchen/Monat</th>
-              <th className='py-2 pr-3'>Position</th>
+              <th className='py-2 pr-3' title='Ø Platz laut Search Console, letzte 30 Tage'>Platz (GSC)</th>
+              <th className='py-2 pr-3' title='Einzelne Google-Suche aus Sicht des Ortes (DataForSEO)'>SERP-Test</th>
+              <th className='py-2 pr-3' title='URL-Prüfung der Search Console'>Google-Index</th>
               <th className='py-2 pr-3'>Score</th>
               <th className='py-2 pr-3'>Offen</th>
               <th className='py-2 pr-3' title='Google Search Console, letzte 30 Tage'>Klicks</th>
               <th className='py-2 pr-3' title='Google Search Console, letzte 30 Tage'>Impr.</th>
-              <th className='py-2 pr-3' title='Ø Position laut Search Console, letzte 30 Tage'>Ø Pos.</th>
               <th className='py-2'>Analyse</th>
             </tr>
           </thead>
@@ -302,12 +314,13 @@ export default function SeoPagesTable({
                   {potential.get(page.id)?.clicks ? <span className='font-semibold text-emerald-700'>+{formatClicks(potential.get(page.id)!.clicks)}</span> : <span className='text-slate-400'>–</span>}
                 </td>
                 <td className='py-2 pr-3'>{potential.get(page.id)?.volume ? formatNumber(potential.get(page.id)!.volume) : <span className='text-slate-400'>–</span>}</td>
-                <td className='py-2 pr-3 font-semibold'>{rankLabel(page.rank)} <RankTrend page={page} /></td>
+                <td className='py-2 pr-3 font-semibold'>{page.gsc?.impressions ? rankLabel(page.gsc.position) : "–"}</td>
+                <td className='py-2 pr-3 text-slate-600'>{rankLabel(page.rank)} <RankTrend page={page} /></td>
+                <td className='py-2 pr-3'><IndexCell page={page} /></td>
                 <td className={`py-2 pr-3 font-semibold ${scoreTone(page.score)}`}>{page.score ?? "–"}</td>
                 <td className='py-2 pr-3'>{page.lastAuditId ? page.openIssues : "–"}</td>
                 <td className='py-2 pr-3'>{page.gsc ? page.gsc.clicks.toLocaleString("de-DE") : "–"}</td>
                 <td className='py-2 pr-3'>{page.gsc ? page.gsc.impressions.toLocaleString("de-DE") : "–"}</td>
-                <td className='py-2 pr-3'>{page.gsc?.position ? page.gsc.position.toLocaleString("de-DE") : "–"}</td>
                 <td className='py-2 text-xs text-slate-500'>{page.lastAuditAt ? new Date(page.lastAuditAt).toLocaleDateString("de-DE") : "noch nie"}</td>
               </tr>
             ))}

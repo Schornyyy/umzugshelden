@@ -27,12 +27,12 @@ const staticPages: { path: string; priority: number; changeFrequency: Freq }[] =
     { path: "/impressum", priority: 0.3, changeFrequency: "yearly" },
   ];
 
+// Statische Seiten ohne lastmod: ein Datum, das sich bei jedem Abruf ändert, macht die Angabe für Google unglaubwürdig
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const projects = await listPublishedProjects();
   return [
     ...staticPages.map(({ path, priority, changeFrequency }) => ({
       url: `${BASE_URL}${path}`,
-      lastModified: new Date(),
       priority,
       changeFrequency,
     })),
