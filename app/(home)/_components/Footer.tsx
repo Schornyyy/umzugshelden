@@ -108,29 +108,6 @@ const Footer = () => {
           </nav>
         </div>
 
-        {/* Gebiet: Leistung + Ort als Linktext, damit die Leistungsseiten internes Gewicht bekommen */}
-        <div className='flex flex-col gap-4'>
-          <h4 className='font-sans font-semibold text-white text-lg'>
-            Vor Ort
-          </h4>
-          <Separator className='bg-white/20' />
-          <nav className='grid grid-cols-2 gap-x-6 gap-y-2 font-body text-gray-300 text-sm'>
-            {FOOTER_CITIES.flatMap((city) =>
-              FOOTER_CITY_SERVICES.map((serviceKey) => (
-                <Link
-                  key={`${city}-${serviceKey}`}
-                  href={`/stadt/${slugify(city)}/${serviceKey}`}
-                  className='hover:text-primary transition-colors'>
-                  {cityServiceSearchPhrase(serviceKey, city)}
-                </Link>
-              )),
-            )}
-            <Link href='/stadt' className='col-span-2 hover:text-primary transition-colors'>
-              Alle Orte im Einsatzgebiet
-            </Link>
-          </nav>
-        </div>
-
         {/* Kontakt */}
         <div className='flex flex-col gap-4'>
           <h4 className='font-sans font-semibold text-white text-lg'>
@@ -175,6 +152,27 @@ const Footer = () => {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Gebiet: Leistung + Ort als Linktext, damit die Leistungsseiten internes Gewicht bekommen */}
+      <div className='container mx-auto mt-12 flex flex-col gap-4 max-md:px-6'>
+        <h4 className='font-sans font-semibold text-white text-lg'>Vor Ort</h4>
+        <Separator className='bg-white/20' />
+        <nav className='grid grid-cols-1 gap-x-6 gap-y-2 font-body text-gray-300 text-sm sm:grid-cols-2 lg:grid-cols-4'>
+          {FOOTER_CITIES.flatMap((city) =>
+            FOOTER_CITY_SERVICES.map((serviceKey) => (
+              <Link
+                key={`${city}-${serviceKey}`}
+                href={`/stadt/${slugify(city)}/${serviceKey}`}
+                className='hover:text-primary transition-colors'>
+                {cityServiceSearchPhrase(serviceKey, city)}
+              </Link>
+            )),
+          )}
+          <Link href='/stadt' className='hover:text-primary transition-colors'>
+            Alle Orte im Einsatzgebiet
+          </Link>
+        </nav>
       </div>
 
       <Separator className='bg-white/10 my-8 container mx-auto' />
