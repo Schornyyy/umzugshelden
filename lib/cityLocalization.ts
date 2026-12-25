@@ -1,3 +1,4 @@
+import { writePage } from "@/lib/pageVersions";
 import "server-only";
 
 import { FieldValue } from "firebase-admin/firestore";
@@ -22,6 +23,7 @@ import { createDefaultCityServiceTemplate, getDefaultCityServiceName } from "@/l
 import { buildCityServiceRenderContext } from "@/lib/cityServiceRenderContext";
 import { resolveCityServiceText } from "@/lib/cityServiceTemplate";
 import { linkCityBlocks } from "@/lib/cityInternalLinks";
+import type { LayoutImage } from "@/lib/cityDefaultImages";
 import { buildCityImagePool, loadProjectImages, type ProjectImageSource } from "@/lib/cityImagePool";
 import { containment, contentFingerprint } from "@/lib/contentSimilarity";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
@@ -362,15 +364,15 @@ function imagePoolFor(
     serviceKey: target.serviceKey,
     configuredPools: settings.imagePools,
     projects,
-  }).map((image) => image.src);
+  });
 }
 
-function applyImages(blocks: CityServiceBlock[], pool: string[], target: CityPageTarget, altBase: string) {
+function applyImages(blocks: CityServiceBlock[], pool: LayoutImage[], target: CityPageTarget, altBase: string) {
   if (!pool.length) return blocks;
   let cursor = 0;
   const next = () => pool[cursor++ % pool.length];
   const withImages = blocks.map((block) =>
-    block.type === "hero" || block.type === "imageText" ? { ...block, image: next() } : block,
+    block.type === "hero" || block.type === "imageText" ? { ...block, image: next().src } : block,
   );
   if (pool.length < 3 || withImages.some((block) => block.type === "gallery")) return withImages;
   const gallery = createCityServiceBlock("gallery");
@@ -381,7 +383,8 @@ function applyImages(blocks: CityServiceBlock[], pool: string[], target: CityPag
     id: `gallery-${target.citySlug}`,
     heading: `Einblicke: ${altBase}`,
     intro: "",
-    images: images.map((src, index) => ({ src, alt: `${altBase} – Einblick ${index + 1}` })),
+    // Beschreibung des echten Fotos – ein Projektfoto aus Siegen ist kein „Einblick in Olpe“
+    images: images.map((image) => ({ src: image.src, alt: image.alt })),
   };
   const insertAt = withImages.findIndex((block) => block.type === "faq" || block.type === "contact");
   return insertAt < 0
@@ -492,8 +495,8 @@ export async function localizeCityPage(input: {
         blocks,
       };
     }
-    await reference.set(
-      JSON.parse(JSON.stringify({
+    await writePage(
+      { kind: "set", reference, data: JSON.parse(JSON.stringify({
         id: reference.id,
         ownerId: input.ownerId,
         cityName: target.cityName,
@@ -516,7 +519,8 @@ export async function localizeCityPage(input: {
         localizedBy: "ai",
         localizedAt: now,
         localizationSimilarity: { template: similarityToTemplate, others: maxSimilarityToOthers },
-      })),
+      })) },
+      { trigger: "lokalisierung", actor: "Stadt-Lokalisierung (KI)", reason: `Eigene Texte für ${target.cityName} geschrieben` },
     );
     revalidatePath(cityServicePath(target.citySlug, target.serviceKey));
     return {

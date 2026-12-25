@@ -31,12 +31,16 @@ import {
   cityServiceTemplateId,
 } from "@/lib/cityPageIds";
 import { z } from "zod";
+import { writePage, writePages, type PageWrite } from "@/lib/pageVersions";
+import type { ChangeContext } from "@/types/seo/SeoHistory";
 
 const TEMPLATE_COLLECTION = CITY_SERVICE_TEMPLATE_COLLECTION;
 const PAGE_COLLECTION = CITY_SERVICE_PAGE_COLLECTION;
 const LANDING_TEMPLATE_COLLECTION = CITY_LANDING_TEMPLATE_COLLECTION;
 const LANDING_PAGE_COLLECTION = CITY_LANDING_PAGE_COLLECTION;
 const LEGACY_CITY_PAGE_COLLECTION = "cityPages";
+
+const editorChange = (reason: string): ChangeContext => ({ trigger: "admin", actor: "Admin (Seiten-Editor)", reason });
 
 const toneSchema = z.enum(["white", "muted", "navy", "accent"]);
 const colorSchema = z
@@ -758,10 +762,10 @@ export async function saveCityServiceTemplate(
     updatedAt: now,
     version: (current.version || 0) + 1,
   };
-  await getAdminDatabase()
-    .collection(TEMPLATE_COLLECTION)
-    .doc(next.id)
-    .set(stripUndefinedDeep(next));
+  await writePage(
+    { kind: "set", reference: getAdminDatabase().collection(TEMPLATE_COLLECTION).doc(next.id), data: stripUndefinedDeep(next) },
+    editorChange("Leistungsvorlage gespeichert"),
+  );
   revalidateAllCityServicePages();
   return next;
 }
@@ -794,10 +798,10 @@ export async function saveCityServicePage(
     createdAt: current.createdAt || now,
     updatedAt: now,
   };
-  await getAdminDatabase()
-    .collection(PAGE_COLLECTION)
-    .doc(next.id)
-    .set(stripUndefinedDeep(next));
+  await writePage(
+    { kind: "set", reference: getAdminDatabase().collection(PAGE_COLLECTION).doc(next.id), data: stripUndefinedDeep(next) },
+    editorChange("Leistungsseite gespeichert"),
+  );
   revalidateCityServicePage(citySlug, serviceKey);
   return next;
 }
@@ -820,10 +824,10 @@ export async function saveCityLandingTemplate(
     updatedAt: now,
     version: (current.version || 0) + 1,
   };
-  await getAdminDatabase()
-    .collection(LANDING_TEMPLATE_COLLECTION)
-    .doc(next.id)
-    .set(stripUndefinedDeep(next));
+  await writePage(
+    { kind: "set", reference: getAdminDatabase().collection(LANDING_TEMPLATE_COLLECTION).doc(next.id), data: stripUndefinedDeep(next) },
+    editorChange("Stadtseiten-Vorlage gespeichert"),
+  );
   revalidateAllCityServicePages();
   return next;
 }
@@ -854,10 +858,10 @@ export async function saveCityLandingPage(
     createdAt: current.createdAt || now,
     updatedAt: now,
   };
-  await getAdminDatabase()
-    .collection(LANDING_PAGE_COLLECTION)
-    .doc(next.id)
-    .set(stripUndefinedDeep(next));
+  await writePage(
+    { kind: "set", reference: getAdminDatabase().collection(LANDING_PAGE_COLLECTION).doc(next.id), data: stripUndefinedDeep(next) },
+    editorChange("Stadtseite gespeichert"),
+  );
   revalidateCityLandingPage(citySlug);
   return next;
 }
@@ -978,7 +982,7 @@ export async function migrateCityServicePages(ownerId: string) {
     legacyPageBySlug.set(citySlug, data);
   }
   const now = Date.now();
-  const batch = database.batch();
+  const writes: PageWrite[] = [];
   let templatesCreated = 0;
   let pagesCreated = 0;
   let landingTemplatesCreated = 0;
@@ -991,10 +995,7 @@ export async function migrateCityServicePages(ownerId: string) {
         ...createDefaultCityServiceTemplate(serviceKey, ownerId, now),
         id,
       };
-      batch.set(
-        database.collection(TEMPLATE_COLLECTION).doc(id),
-        stripUndefinedDeep(template),
-      );
+      writes.push({ kind: "set", reference: database.collection(TEMPLATE_COLLECTION).doc(id), data: stripUndefinedDeep(template) });
       templatesCreated++;
     }
   }
@@ -1005,12 +1006,7 @@ export async function migrateCityServicePages(ownerId: string) {
     id: cityTemplateDocumentId,
   };
   if (!existingLandingTemplates.has(cityTemplateDocumentId)) {
-    batch.set(
-      database
-        .collection(LANDING_TEMPLATE_COLLECTION)
-        .doc(cityTemplateDocumentId),
-      stripUndefinedDeep(cityTemplate),
-    );
+    writes.push({ kind: "set", reference: database.collection(LANDING_TEMPLATE_COLLECTION).doc(cityTemplateDocumentId), data: stripUndefinedDeep(cityTemplate) });
     landingTemplatesCreated++;
   }
 
@@ -1030,10 +1026,7 @@ export async function migrateCityServicePages(ownerId: string) {
         updatedAt: now,
         migratedAt: now,
       };
-      batch.set(
-        database.collection(LANDING_PAGE_COLLECTION).doc(cityDocumentId),
-        stripUndefinedDeep(landingPage),
-      );
+      writes.push({ kind: "set", reference: database.collection(LANDING_PAGE_COLLECTION).doc(cityDocumentId), data: stripUndefinedDeep(landingPage) });
       landingPagesCreated++;
     }
     for (const serviceKey of CITY_SERVICE_KEYS) {
@@ -1046,7 +1039,7 @@ export async function migrateCityServicePages(ownerId: string) {
         updatedAt: now,
         migratedAt: now,
       };
-      batch.set(database.collection(PAGE_COLLECTION).doc(id), page);
+      writes.push({ kind: "set", reference: database.collection(PAGE_COLLECTION).doc(id), data: page });
       pagesCreated++;
     }
   }
@@ -1057,7 +1050,7 @@ export async function migrateCityServicePages(ownerId: string) {
     landingTemplatesCreated ||
     landingPagesCreated
   ) {
-    await batch.commit();
+    await writePages(writes, { trigger: "skript", actor: "Migration der Stadtseiten", reason: "Fehlende Seiten und Vorlagen angelegt" });
     revalidateAllCityServicePages();
   }
 

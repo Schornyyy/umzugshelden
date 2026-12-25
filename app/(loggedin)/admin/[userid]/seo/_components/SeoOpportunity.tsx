@@ -3,10 +3,8 @@
 import type { CityServiceKey } from "@/types/city/CityServicePage";
 import type { SeoCenterPage, SeoCenterRun } from "@/types/seo/SeoCenter";
 import type { SeoOpportunity, SeoOpportunityKind } from "@/types/seo/SeoOpportunity";
-import { ArrowRight, ChevronDown, ChevronUp, ExternalLink, FilePlus2, LoaderCircle, Sparkles, Wrench } from "lucide-react";
-import Link from "next/link";
-import { useState } from "react";
-import { applyConfirmText, formatClicks, formatDecimal, formatEuro, formatNumber, RunState } from "./SeoUi";
+import { ArrowRight, FilePlus2, LoaderCircle, Sparkles, Wrench } from "lucide-react";
+import { applyConfirmText, formatDecimal, formatNumber, RunState } from "./SeoUi";
 
 /** Bezeichnung, Erklärung und Farbe je Art der Chance. */
 export const OPPORTUNITY_KINDS: Record<SeoOpportunityKind, { label: string; hint: string; tone: string }> = {
@@ -38,19 +36,20 @@ export type OpportunityHandlers = {
   onViewGaps: () => void;
 };
 
-function OpportunityAction({ opportunity, handlers }: { opportunity: SeoOpportunity; handlers: OpportunityHandlers }) {
+/** Knopf zu einer Chance: Seite verbessern, Landingpages anlegen oder Anfragen ansehen. */
+export function OpportunityAction({ opportunity, handlers }: { opportunity: SeoOpportunity; handlers: OpportunityHandlers }) {
   const { action } = opportunity;
   const primary = "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-semibold disabled:opacity-50";
   if (action.type === "improve") {
     const targets = handlers.pages.filter((page) => action.pageIds.includes(page.id));
     return (
-      <div className='flex flex-col items-end gap-1'>
+      <div className='flex flex-col items-start gap-1'>
         <button
           type='button'
           disabled={handlers.improveDisabled || !targets.length}
           onClick={() => window.confirm(applyConfirmText(targets, true, `Anlass: ${opportunity.summary}`)) && handlers.onImprove(action.pageIds)}
-          className={`${primary} bg-violet-700 text-white hover:bg-violet-800`}>
-          <Sparkles className='h-4 w-4' /> Seite verbessern
+          className={`${primary} bg-blue-700 text-white hover:bg-blue-800`}>
+          <Sparkles className='h-4 w-4' /> Automatisch verbessern
         </button>
         {action.pageIds[0] && <RunState run={handlers.run} requested={handlers.requested} pageId={action.pageIds[0]} userId={handlers.userId} />}
       </div>
@@ -86,17 +85,18 @@ function OpportunityAction({ opportunity, handlers }: { opportunity: SeoOpportun
   );
 }
 
-function EvidenceTable({ opportunity }: { opportunity: SeoOpportunity }) {
+/** Keyword-Daten hinter einer Chance (Suchvolumen, Search Console, Klickpreis). */
+export function EvidenceTable({ opportunity }: { opportunity: SeoOpportunity }) {
   return (
     <table className='mt-3 w-full text-sm'>
       <thead className='text-xs uppercase text-slate-500'>
         <tr>
           <th className='py-1 text-left font-semibold'>Keyword</th>
           <th className='py-1 text-right font-semibold' title='Suchen pro Monat laut Google Ads'>Suchen/Monat</th>
-          <th className='py-1 text-right font-semibold' title='Impressionen der letzten 28 Tage (Search Console)'>Impr.</th>
+          <th className='py-1 text-right font-semibold' title='Wie oft gezeigt, letzte 28 Tage (Search Console)'>gezeigt</th>
           <th className='py-1 text-right font-semibold'>Klicks</th>
-          <th className='py-1 text-right font-semibold'>Position</th>
-          <th className='py-1 text-right font-semibold' title='Klickpreis bei Google Ads'>CPC</th>
+          <th className='py-1 text-right font-semibold'>Platz</th>
+          <th className='py-1 text-right font-semibold' title='Was ein Klick bei Google Ads kostet'>Klickpreis</th>
         </tr>
       </thead>
       <tbody className='divide-y divide-slate-100'>
@@ -115,63 +115,5 @@ function EvidenceTable({ opportunity }: { opportunity: SeoOpportunity }) {
         ))}
       </tbody>
     </table>
-  );
-}
-
-/** Eine Chance mit Begründung, geschätzter Wirkung, Daten und Aktion. */
-export default function SeoOpportunityCard({ opportunity, handlers, rank, compact = false }: { opportunity: SeoOpportunity; handlers: OpportunityHandlers; rank?: number; compact?: boolean }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <li className='rounded-xl border border-slate-200 bg-white p-4 shadow-sm'>
-      <div className='flex flex-wrap items-start gap-4'>
-        {rank !== undefined && <span className='flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white'>{rank}</span>}
-        <div className='min-w-0 flex-1'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <OpportunityKindBadge kind={opportunity.kind} />
-            <h3 className='font-semibold text-slate-950'>{opportunity.title}</h3>
-            {opportunity.path && opportunity.pageId && (
-              <Link href={`/admin/${encodeURIComponent(handlers.userId)}/seo/${opportunity.pageId}`} className='truncate text-sm text-blue-700 hover:underline' title='Analyse der Seite öffnen'>
-                {opportunity.path}
-              </Link>
-            )}
-            {opportunity.path && (
-              <a href={opportunity.path} target='_blank' rel='noreferrer' className='text-slate-400 hover:text-slate-700' title='Seite öffnen'>
-                <ExternalLink className='h-3.5 w-3.5' />
-              </a>
-            )}
-          </div>
-          <p className='mt-1 text-sm text-slate-700'>{opportunity.summary}</p>
-          {!compact && opportunity.reasons.length > 1 && (
-            <ul className='mt-1 space-y-0.5 text-sm text-slate-600'>
-              {opportunity.reasons.slice(1).map((reason) => (
-                <li key={reason.text}>· {reason.text}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className='flex shrink-0 items-start gap-5'>
-          <div className='text-right'>
-            <p className='text-lg font-bold text-emerald-700'>+{formatClicks(opportunity.potentialClicks)}</p>
-            <p className='text-xs text-slate-500'>Klicks/Monat</p>
-          </div>
-          {opportunity.valueEur > 0 && (
-            <div className='text-right' title='So viel würden diese Klicks bei Google Ads kosten'>
-              <p className='text-lg font-bold text-slate-900'>{formatEuro(opportunity.valueEur)}</p>
-              <p className='text-xs text-slate-500'>Werbewert/Monat</p>
-            </div>
-          )}
-          <OpportunityAction opportunity={opportunity} handlers={handlers} />
-        </div>
-      </div>
-      {opportunity.evidence.length > 0 && (
-        <>
-          <button type='button' onClick={() => setOpen((value) => !value)} className='mt-2 inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800'>
-            {open ? <ChevronUp className='h-3.5 w-3.5' /> : <ChevronDown className='h-3.5 w-3.5' />}
-            {open ? "Daten ausblenden" : `Daten zu ${opportunity.evidence.length} Keywords`}
-          </button>
-          {open && <EvidenceTable opportunity={opportunity} />}
-        </>
-      )}
-    </li>
   );
 }

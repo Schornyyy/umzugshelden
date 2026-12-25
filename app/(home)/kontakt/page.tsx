@@ -1,7 +1,15 @@
 import React from "react";
 import ContactForm from "@/components/ContactForm";
 import JsonLd from "@/components/JsonLd";
+import { pageMetadata } from "@/lib/pageMetadata";
 import { BUSINESS_ID, pageGraph } from "@/lib/structuredData";
+
+export const metadata = pageMetadata({
+  path: "/kontakt",
+  title: "Kontakt | Umzugshelden",
+  description:
+    "Kontakt zu den Umzugshelden in Drolshagen: Anfrage für Umzug, Entrümpelung, Seniorenumzug, Möbelmontage oder Anstricharbeiten per Formular, Telefon oder E-Mail.",
+});
 
 const ContactPage = () => {
   return (

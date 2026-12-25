@@ -7,6 +7,36 @@ import { rotateBy } from "@/utils/stableHash";
 
 /** Platzhalterbilder, die nie auf einer fertigen Seite stehen sollen. */
 const PLACEHOLDER_IMAGES = new Set(["/images/image.png", "/images/Umzugsunternehmen_Olpe.png"]);
+/** Zeigt das Ladenlokal einer anderen Firma – darf nirgends erscheinen, auch nicht im Hero. */
+const FOREIGN_PLACEHOLDER_IMAGE = "/images/image.png";
+
+export function isPlaceholderImage(src: string | undefined): boolean {
+  return Boolean(src && PLACEHOLDER_IMAGES.has(src.trim()));
+}
+
+/** Vom Generator gesetzte Galerie-Beschreibung „Umzugshelden in Olpe – Einblick 3“ – passt nicht zu Fotos aus anderen Orten. */
+const GENERIC_GALLERY_ALT = /\s–\sEinblick\s\d+$/u;
+
+/**
+ * Gespeicherte Bildbeschreibungen korrigieren, die nicht zum Foto passen: Projektfotos aus
+ * anderen Orten (z. B. „Team beim Umzug in Olpe“ unter einem Foto aus Burbach) und die
+ * Muster-Beschreibung „… – Einblick 3“ bekommen die echte Beschreibung aus dem Bilder-Pool.
+ */
+function withTrueImageAlts(block: CityServiceBlock, pool: readonly LayoutImage[]): CityServiceBlock {
+  const fromPool = (src: string) => pool.find((image) => image.src === src);
+  if (block.type === "hero" || block.type === "imageText") {
+    const image = fromPool(block.image);
+    return image?.regional ? { ...block, imageAlt: image.alt } : block;
+  }
+  if (block.type !== "gallery") return block;
+  return {
+    ...block,
+    images: block.images.map((image) => {
+      const known = fromPool(image.src);
+      return known && (known.regional || GENERIC_GALLERY_ALT.test(image.alt)) ? { ...image, alt: known.alt } : image;
+    }),
+  };
+}
 /** Ab dieser Länge wird ein reiner Textblock zu Bild + Text. */
 const MIN_WORDS_FOR_IMAGE = 40;
 const GALLERY_MIN_IMAGES = 3;
@@ -89,6 +119,35 @@ function usedImages(blocks: readonly CityServiceBlock[]) {
 }
 
 /**
+ * Ersetzt Platzhalterbilder durch echte Fotos aus dem Bilder-Pool – für Seiten, die
+ * nicht über composeCityPageLayout laufen (Ratgeber, Landingpages). Die Bildbeschreibung
+ * kommt vom echten Foto, denn die gespeicherte beschreibt ein Bild, das es nicht gibt.
+ */
+export function replacePlaceholderImages(
+  blocks: readonly CityServiceBlock[],
+  images: readonly LayoutImage[],
+): CityServiceBlock[] {
+  const taken = usedImages(blocks);
+  const fresh = images.filter((image) => !taken.has(image.src));
+  const pool = fresh.length ? fresh : images;
+  let cursor = 0;
+  const nextImage = () => (pool.length ? pool[cursor++ % pool.length] : undefined);
+  return blocks.map((block): CityServiceBlock => {
+    const replace =
+      (block.type === "imageText" && isPlaceholderImage(block.image)) ||
+      (block.type === "hero" && block.image.trim() === FOREIGN_PLACEHOLDER_IMAGE);
+    if (replace && (block.type === "imageText" || block.type === "hero")) {
+      const image = nextImage();
+      return image ? { ...block, image: image.src, imageAlt: image.alt } : { ...block, image: "" };
+    }
+    if (block.type === "gallery") {
+      return { ...block, images: block.images.filter((image) => !isPlaceholderImage(image.src)) };
+    }
+    return block;
+  });
+}
+
+/**
  * Macht aus einer Textwüste eine bildstarke, auf Anfragen ausgerichtete Seite –
  * ohne Inhalte zu löschen. Wird beim Ausliefern angewendet.
  */
@@ -102,7 +161,7 @@ export function composeCityPageLayout(
   },
 ): CityServiceBlock[] {
   const visible = dropDuplicateTemplateTopics(
-    blocks.filter((block) => block.enabled).map((block) => structuredClone(block)),
+    blocks.filter((block) => block.enabled).map((block) => withTrueImageAlts(structuredClone(block), options.images)),
   );
   const taken = usedImages(visible);
   const fresh = options.images.filter((image) => !taken.has(image.src));

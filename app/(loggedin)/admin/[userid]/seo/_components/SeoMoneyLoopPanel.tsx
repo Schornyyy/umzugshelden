@@ -2,6 +2,7 @@
 
 import type { SeoMoneyLoopChange, SeoMoneyLoopVerdict } from "@/types/seo/SeoMoneyLoop";
 import { DEFAULT_MONEY_LOOP_SETTINGS } from "@/types/seo/SeoMoneyLoop";
+import { seoPageName } from "@/lib/seoCenterLabels";
 import { Gauge, ListChecks, LoaderCircle, Play, RefreshCcw, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { Tile } from "./SeoUi";
@@ -36,8 +37,8 @@ function ChangeRow({ change, userId, evaluateAfterDays, busy, onUpdate }: Change
   return (
     <tr className='border-t border-slate-100 align-top'>
       <td className='py-2 pr-3'>
-        <Link href={`/admin/${encodeURIComponent(userId)}/seo/${change.pageId}`} className='font-medium text-blue-700 hover:underline'>{change.path}</Link>
-        <p className='text-xs text-slate-500'>{change.reason}</p>
+        <Link href={`/admin/${encodeURIComponent(userId)}/seo/${change.pageId}`} className='font-medium text-blue-700 hover:underline' title={change.path}>{seoPageName(change)}</Link>
+        <p className='text-xs text-slate-500'>{change.path} · {change.reason}</p>
       </td>
       <td className='py-2 pr-3 whitespace-nowrap'>{formatDate(change.startedAt)}</td>
       <td className='py-2 pr-3 whitespace-nowrap'>
@@ -63,7 +64,7 @@ function ChangeRow({ change, userId, evaluateAfterDays, busy, onUpdate }: Change
               type='button'
               disabled={busy !== null}
               onClick={() => {
-                if (window.confirm(`${change.path} auf den Stand vor der Überarbeitung zurücksetzen?`)) onUpdate(change, "revert");
+                if (window.confirm(`„${seoPageName(change)}“ auf den Stand vor der Überarbeitung zurücksetzen?`)) onUpdate(change, "revert");
               }}
               className={`${SMALL_BUTTON} border-red-200 text-red-700`}>
               {busy === `revert:${change.pageId}:${change.startedAt}` ? <LoaderCircle className='h-3 w-3 animate-spin' /> : <Undo2 className='h-3 w-3' />} Zurücksetzen
@@ -138,8 +139,8 @@ export default function SeoMoneyLoopPanel({ userId, onChanged, onQueued }: { use
               {candidates.map((candidate) => (
                 <li key={candidate.pageId} className='flex flex-wrap items-center justify-between gap-2 py-2'>
                   <span>
-                    <Link href={`/admin/${encodeURIComponent(userId)}/seo/${candidate.pageId}`} className='font-medium text-blue-700 hover:underline'>{candidate.path}</Link>
-                    <span className='block text-xs text-slate-500'>{candidate.keyword} · {candidate.reason}</span>
+                    <Link href={`/admin/${encodeURIComponent(userId)}/seo/${candidate.pageId}`} className='font-medium text-blue-700 hover:underline' title={candidate.path}>{seoPageName(candidate)}</Link>
+                    <span className='block text-xs text-slate-500'>{candidate.path} · {candidate.reason}</span>
                   </span>
                   <button
                     type='button'

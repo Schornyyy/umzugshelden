@@ -23,25 +23,16 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import React from "react";
+import { pageMetadata } from "@/lib/pageMetadata";
 
 export const revalidate = 3600;
 
-export async function generateMetadata() {
-  return {
-    title: "Umzugsservice Kreis Olpe — Professionell & günstig | Umzugshelden",
-    description:
-      "Umzugshelden bietet professionellen Umzugsservice im Kreis Olpe und 30 km Umkreis: Wohnungsumzug, Firmenumzug – mit persönlicher Beratung, Festpreis und erfahrenem Team. Jetzt kostenloses Angebot anfordern!",
-    openGraph: {
-      title: "Umzugsservice Kreis Olpe | Umzugshelden",
-      description:
-        "Professioneller Umzugsservice – vom ersten Karton bis zum letzten Möbelstück. Faire Preise, zuverlässiges Team.",
-      url: "https://www.umzugshelden.io/umzugsservice",
-    },
-    alternates: {
-      canonical: "https://www.umzugshelden.io/umzugsservice",
-    },
-  };
-}
+export const metadata = pageMetadata({
+  path: "/umzugsservice",
+  title: "Umzugsservice im Kreis Olpe | Umzugshelden",
+  description:
+    "Privat- und Firmenumzüge im Kreis Olpe und Umgebung: packen, tragen, transportieren, Möbel montieren. Festpreis nach Besichtigung – Team aus Drolshagen.",
+});
 
 const faqs: FAQType[] = [
   {

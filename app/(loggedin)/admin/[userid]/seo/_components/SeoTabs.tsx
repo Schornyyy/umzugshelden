@@ -1,21 +1,36 @@
 "use client";
 
-import { Bot, FileText, Gauge, MapPin, Search, Swords, Target } from "lucide-react";
+import type { SeoKeywordFilter } from "@/lib/seoKeywordReport";
+import { Bot, CalendarRange, FileText, LayoutDashboard, ListOrdered, ListTodo, ScanSearch, Swords } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import type { RankingFilter } from "./insights/RankingsTable";
 
+/** Bereiche des SEO-Centers – Auswertung wie bei Sistrix, dann Seiten, Aufgaben und Einstellungen. */
 export const SEO_TABS = [
-  { key: "overview", label: "Cockpit", icon: Gauge },
-  { key: "chances", label: "Chancen", icon: Target },
-  { key: "pages", label: "Money Pages", icon: FileText },
-  { key: "keywords", label: "Keywords", icon: Search },
-  { key: "maps", label: "Google Maps", icon: MapPin },
-  { key: "analysis", label: "Konkurrenz", icon: Swords },
+  { key: "overview", label: "Übersicht", icon: LayoutDashboard },
+  { key: "rankings", label: "Rankings", icon: ListOrdered },
+  { key: "serps", label: "SERPs", icon: ScanSearch },
+  { key: "weekly", label: "Wochenvergleich", icon: CalendarRange },
+  { key: "competitors", label: "Konkurrenz", icon: Swords },
+  { key: "pages", label: "Seiten", icon: FileText },
+  { key: "tasks", label: "Aufgaben", icon: ListTodo },
   { key: "autopilot", label: "Automatik", icon: Bot },
 ] as const satisfies ReadonlyArray<{ key: string; label: string; icon: LucideIcon }>;
 
 export type SeoTab = (typeof SEO_TABS)[number]["key"];
 
-export const isSeoTab = (value: string | null): value is SeoTab => SEO_TABS.some((tab) => tab.key === value);
+/** Unteransichten von „Rankings“. */
+export type RankingsView = "rankings" | "queries" | "research";
+
+export type SeoNavigate = (tab: SeoTab, options?: { filter?: SeoKeywordFilter; view?: RankingsView; rankingFilter?: RankingFilter }) => void;
+
+/** Alte Links (frühere Tabs) landen im passenden neuen Bereich. */
+const LEGACY_TABS: Record<string, SeoTab> = { chances: "tasks", maps: "competitors", history: "weekly", keywords: "rankings", analysis: "competitors" };
+
+export function parseSeoTab(value: string | null): SeoTab {
+  if (SEO_TABS.some((tab) => tab.key === value)) return value as SeoTab;
+  return (value && LEGACY_TABS[value]) || "overview";
+}
 
 export default function SeoTabs({ active, badges, onSelect }: { active: SeoTab; badges?: Partial<Record<SeoTab, string>>; onSelect: (tab: SeoTab) => void }) {
   return (
@@ -42,4 +57,3 @@ export default function SeoTabs({ active, badges, onSelect }: { active: SeoTab; 
     </nav>
   );
 }
-

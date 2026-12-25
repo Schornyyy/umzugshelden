@@ -1,50 +1,66 @@
 "use client";
 
-import { rankLabel, scoreTone, SEO_PAGE_TYPE_LABELS } from "@/lib/seoCenterLabels";
-import type { SeoCenterPage, SeoPageType } from "@/types/seo/SeoCenter";
-import { ArrowDown, ArrowUp, Check, LoaderCircle, Pencil, Sparkles } from "lucide-react";
-import Link from "next/link";
-import { useMemo, useState } from "react";
+import { rankLabel, scoreTone, SEO_PAGE_TYPE_LABELS, seoPageName } from "@/lib/seoCenterLabels";
 import { isMoneyPage } from "@/lib/seoIntent";
 import { rankDrop } from "@/lib/seoMoneyLoopPlan";
 import { googlePosition, unreadByGoogle } from "@/lib/seoPageDiagnosis";
+import type { SeoCenterPage, SeoPageType } from "@/types/seo/SeoCenter";
+import type { OverviewRow } from "@/types/seo/SeoHistory";
+import { Check, Columns3, LoaderCircle, Pencil, SlidersHorizontal, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { place } from "./history/historyUi";
+import VerdictBadge from "./history/VerdictBadge";
 import { applyConfirmText, formatClicks, formatNumber, Pagination } from "./SeoUi";
 
-type SortKey = "potential" | "volume" | "path" | "score" | "rank" | "issues" | "clicks" | "impressions";
-/** Chance einer Seite (aus dem Tab „Chancen“) und ihr Suchvolumen laut Keyword-Recherche. */
+type SortKey = "important" | "potential" | "volume" | "name" | "score" | "rank" | "clicks" | "impressions";
+/** Potenzial einer Seite (geschätzte Mehr-Klicks) und ihr Suchvolumen laut Keyword-Recherche. */
 export type PagePotential = { clicks: number; valueEur: number; summary: string; volume: number };
 type TypeFilter = SeoPageType | "all" | "money";
-type Condition = "all" | "potential" | "demand" | "weak" | "improvable" | "notIndexed" | "unread" | "notTop10" | "lostRank" | "noClicks" | "unaudited";
+type Condition =
+  | "all"
+  | "todo"
+  | "worse"
+  | "better"
+  | "notIndexed"
+  | "waiting"
+  | "potential"
+  | "demand"
+  | "weak"
+  | "notTop10"
+  | "lostRank"
+  | "noClicks"
+  | "unaudited";
+type Context = { potential?: PagePotential; row?: OverviewRow };
+
+const isOpenTask = (row?: OverviewRow) => Boolean(row?.task && row.task.kind !== "nichts" && row.task.kind !== "warten");
 
 /** Zustand einer Seite – woran sie verbessert werden sollte. */
-const CONDITIONS: Array<{ key: Condition; label: string; test: (page: SeoCenterPage, potential?: PagePotential) => boolean }> = [
+const CONDITIONS: Array<{ key: Condition; label: string; test: (page: SeoCenterPage, context: Context) => boolean }> = [
   { key: "all", label: "Jeder Zustand", test: () => true },
-  { key: "potential", label: "Mit Potenzial (mind. 1 Klick/Monat)", test: (_page, potential) => (potential?.clicks ?? 0) >= 1 },
-  // Größter Hebel: Es wird schon gesucht (Impressionen), aber wir stehen nicht oben
-  {
-    key: "demand",
-    label: "Nachfrage, aber nicht Top 3",
-    test: (page) => (page.gsc?.impressions ?? 0) >= 10 && (page.gsc?.position ?? 100) > 3,
-  },
-  { key: "weak", label: "Schwach (Score unter 70)", test: (page) => page.score !== null && page.score < 70 },
-  { key: "improvable", label: "Ausbaufähig (Score unter 80)", test: (page) => page.score !== null && page.score < 80 },
-  { key: "notIndexed", label: "Nicht im Google-Index", test: (page) => page.index?.indexed === false },
-  { key: "unread", label: "Änderung von Google noch nicht gelesen", test: (page) => Boolean(page.index?.indexed && unreadByGoogle(page.index)) },
+  { key: "todo", label: "Mit offener Aufgabe", test: (_page, { row }) => isOpenTask(row) },
+  { key: "worse", label: "Schlechter geworden (28 Tage)", test: (_page, { row }) => row?.verdict === "gefallen" || row?.verdict === "verschwunden" },
+  { key: "better", label: "Besser geworden (28 Tage)", test: (_page, { row }) => row?.verdict === "gestiegen" || row?.verdict === "neu" },
+  { key: "notIndexed", label: "Nicht bei Google (fehlt im Index)", test: (page) => page.index?.indexed === false },
+  { key: "waiting", label: "Wartet, bis Google die Änderung liest", test: (page, { row }) => row?.task?.kind === "warten" || Boolean(page.index?.indexed && unreadByGoogle(page.index)) },
+  { key: "potential", label: "Mit Potenzial (mind. 1 Klick/Monat)", test: (_page, { potential }) => (potential?.clicks ?? 0) >= 1 },
+  // Größter Hebel: Es wird schon gesucht, aber wir stehen nicht oben
+  { key: "demand", label: "Wird gezeigt, aber nicht Top 3", test: (page) => (page.gsc?.impressions ?? 0) >= 10 && (page.gsc?.position ?? 100) > 3 },
+  { key: "weak", label: "Schwächer als die Konkurrenz (Score unter 70)", test: (page) => page.score !== null && page.score < 70 },
   { key: "notTop10", label: "Nicht in den Top 10", test: (page) => Boolean(page.gsc || page.rankCheckedAt) && (googlePosition(page).value ?? 100) > 10 },
-  { key: "lostRank", label: "Position verloren (3+ Plätze)", test: (page) => (rankDrop(page.rankHistory) ?? 0) >= 3 },
-  { key: "noClicks", label: "Impressionen, aber keine Klicks", test: (page) => (page.gsc?.impressions ?? 0) >= 20 && (page.gsc?.clicks ?? 0) === 0 },
-  { key: "unaudited", label: "Noch nie analysiert", test: (page) => !page.lastAuditId },
+  { key: "lostRank", label: "Im SERP-Test 3+ Plätze verloren", test: (page) => (rankDrop(page.rankHistory) ?? 0) >= 3 },
+  { key: "noClicks", label: "Gezeigt, aber keine Klicks", test: (page) => (page.gsc?.impressions ?? 0) >= 20 && (page.gsc?.clicks ?? 0) === 0 },
+  { key: "unaudited", label: "Noch nie mit den Top 5 verglichen", test: (page) => !page.lastAuditId },
 ];
 
-/** Schnellauswahl: häufige Kombinationen aus Seitentyp, Zustand und Sortierung. */
-const PRESETS: Array<{ label: string; type: TypeFilter; condition: Condition; sort: SortKey }> = [
-  { label: "Größtes Potenzial", type: "money", condition: "potential", sort: "potential" },
-  { label: "Money Pages mit Nachfrage, nicht Top 3", type: "money", condition: "demand", sort: "impressions" },
-  { label: "Money Pages nicht im Google-Index", type: "money", condition: "notIndexed", sort: "volume" },
-  { label: "Schwache Money Pages", type: "money", condition: "weak", sort: "score" },
-  { label: "Money Pages mit Positionsverlust", type: "money", condition: "lostRank", sort: "impressions" },
-  { label: "Money Pages ohne Klicks", type: "money", condition: "noClicks", sort: "impressions" },
-  { label: "Nie analysierte Money Pages", type: "money", condition: "unaudited", sort: "impressions" },
+/** Schnellauswahl über der Tabelle – die häufigsten Fragen an die Money Pages. */
+const QUICK: Array<{ label: string; condition: Condition; sort: SortKey }> = [
+  { label: "Offene Aufgaben", condition: "todo", sort: "important" },
+  { label: "Schlechter geworden", condition: "worse", sort: "impressions" },
+  { label: "Besser geworden", condition: "better", sort: "impressions" },
+  { label: "Nicht bei Google", condition: "notIndexed", sort: "volume" },
+  { label: "Wartet auf Google", condition: "waiting", sort: "important" },
+  { label: "Größtes Potenzial", condition: "potential", sort: "potential" },
 ];
 
 const matchesType = (page: SeoCenterPage, type: TypeFilter) => type === "all" || (type === "money" ? isMoneyPage(page) : page.pageType === type);
@@ -57,28 +73,16 @@ function IndexCell({ page }: { page: SeoCenterPage }) {
   return unread ? <span className='text-amber-700' title={unread}>alte Fassung</span> : <span className='text-emerald-700'>aktuell</span>;
 }
 
-function RankTrend({ page }: { page: SeoCenterPage }) {
-  const ranks = page.rankHistory.map((entry) => entry.rank ?? 11);
-  if (ranks.length < 2) return null;
-  const change = ranks[ranks.length - 2] - ranks[ranks.length - 1];
-  if (!change) return null;
-  return change > 0 ? (
-    <ArrowUp className='inline h-3.5 w-3.5 text-emerald-600' aria-label='verbessert' />
-  ) : (
-    <ArrowDown className='inline h-3.5 w-3.5 text-red-600' aria-label='verschlechtert' />
-  );
-}
-
 function KeywordCell({ page, onSave }: { page: SeoCenterPage; onSave: (keyword: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(page.keyword);
   if (!editing) {
     return (
-      <button type='button' onClick={() => setEditing(true)} className='group inline-flex items-center gap-1 text-left'>
+      <button type='button' onClick={() => setEditing(true)} className='group inline-flex items-center gap-1 text-left' title='Ziel-Keyword ändern'>
         <span>{page.keyword || <em className='text-slate-400'>kein Keyword</em>}</span>
         <Pencil className='h-3 w-3 text-slate-400 opacity-0 group-hover:opacity-100' />
         {page.keywordSource === "ai" && <span className='rounded bg-violet-50 px-1 text-[10px] text-violet-700'>KI</span>}
-        {page.keywordSource === "autopilot" && <span className='rounded bg-emerald-50 px-1 text-[10px] text-emerald-700' title='Vom Autopiloten gegen Kannibalisierung gesetzt'>Autopilot</span>}
+        {page.keywordSource === "autopilot" && <span className='rounded bg-emerald-50 px-1 text-[10px] text-emerald-700' title='Vom Autopiloten gegen Doppelbelegung gesetzt'>Autopilot</span>}
       </button>
     );
   }
@@ -96,9 +100,16 @@ function KeywordCell({ page, onSave }: { page: SeoCenterPage; onSave: (keyword: 
   );
 }
 
+/** Platz laut Search Console (28 Tage aus dem Verlauf, sonst 30 Tage aus dem Seitenstand). */
+function positionOf(page: SeoCenterPage, row?: OverviewRow) {
+  if (row?.current.impressions) return row.current.position;
+  return page.gsc?.impressions ? page.gsc.position : null;
+}
+
 export default function SeoPagesTable({
   pages,
   potential,
+  rowsByPage,
   userId,
   applyDisabled,
   applying,
@@ -107,6 +118,7 @@ export default function SeoPagesTable({
 }: {
   pages: SeoCenterPage[];
   potential: Map<string, PagePotential>;
+  rowsByPage: Map<string, OverviewRow>;
   userId: string;
   applyDisabled: boolean;
   applying: boolean;
@@ -118,9 +130,11 @@ export default function SeoPagesTable({
   const [type, setTypeState] = useState<TypeFilter>("money");
   const [condition, setConditionState] = useState<Condition>("all");
   const [search, setSearchState] = useState("");
-  const [sort, setSort] = useState<SortKey>("potential");
+  const [sort, setSort] = useState<SortKey>("important");
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState(50);
+  const [moreFilters, setMoreFilters] = useState(false);
+  const [moreColumns, setMoreColumns] = useState(false);
   // Neu analysieren: auch Seiten verbessern, deren letzte Analyse schon umgesetzt ist
   const [forceAudit, setForceAudit] = useState(true);
 
@@ -143,28 +157,34 @@ export default function SeoPagesTable({
     resetView();
   };
 
-  const presetCounts = useMemo(
-    () => PRESETS.map((preset) => pages.filter((page) => page.inSitemap && matchesType(page, preset.type) && conditionTest(preset.condition)(page, potential.get(page.id))).length),
-    [pages, potential],
+  const contextOf = (page: SeoCenterPage): Context => ({ potential: potential.get(page.id), row: rowsByPage.get(page.id) });
+
+  const quickCounts = useMemo(
+    () => QUICK.map((quick) => pages.filter((page) => page.inSitemap && matchesType(page, type) && conditionTest(quick.condition)(page, { potential: potential.get(page.id), row: rowsByPage.get(page.id) })).length),
+    [pages, potential, rowsByPage, type],
   );
 
   const rows = useMemo(() => {
     const term = search.trim().toLowerCase();
     const test = conditionTest(condition);
+    const impact = (page: SeoCenterPage) => {
+      const row = rowsByPage.get(page.id);
+      return isOpenTask(row) ? (row!.task!.impact ?? 0) + 1_000 : (potential.get(page.id)?.clicks ?? 0);
+    };
     return pages
-      .filter((page) => page.inSitemap && matchesType(page, type) && test(page, potential.get(page.id)))
-      .filter((page) => !term || `${page.path} ${page.keyword}`.toLowerCase().includes(term))
+      .filter((page) => page.inSitemap && matchesType(page, type) && test(page, { potential: potential.get(page.id), row: rowsByPage.get(page.id) }))
+      .filter((page) => !term || `${page.path} ${page.keyword} ${seoPageName(page)}`.toLowerCase().includes(term))
       .sort((left, right) => {
+        if (sort === "important") return impact(right) - impact(left) || (left.score ?? 999) - (right.score ?? 999);
         if (sort === "potential") return (potential.get(right.id)?.clicks ?? 0) - (potential.get(left.id)?.clicks ?? 0) || (left.score ?? 999) - (right.score ?? 999);
         if (sort === "volume") return (potential.get(right.id)?.volume ?? 0) - (potential.get(left.id)?.volume ?? 0);
-        if (sort === "path") return left.path.localeCompare(right.path, "de");
-        if (sort === "rank") return (googlePosition(left).value ?? 999) - (googlePosition(right).value ?? 999);
-        if (sort === "issues") return right.openIssues - left.openIssues;
-        if (sort === "clicks") return (right.gsc?.clicks ?? -1) - (left.gsc?.clicks ?? -1);
-        if (sort === "impressions") return (right.gsc?.impressions ?? -1) - (left.gsc?.impressions ?? -1);
+        if (sort === "name") return seoPageName(left).localeCompare(seoPageName(right), "de");
+        if (sort === "rank") return (positionOf(left, rowsByPage.get(left.id)) ?? 999) - (positionOf(right, rowsByPage.get(right.id)) ?? 999);
+        if (sort === "clicks") return (rowsByPage.get(right.id)?.current.clicks ?? right.gsc?.clicks ?? -1) - (rowsByPage.get(left.id)?.current.clicks ?? left.gsc?.clicks ?? -1);
+        if (sort === "impressions") return (rowsByPage.get(right.id)?.current.impressions ?? right.gsc?.impressions ?? -1) - (rowsByPage.get(left.id)?.current.impressions ?? left.gsc?.impressions ?? -1);
         return (left.score ?? 999) - (right.score ?? 999);
       });
-  }, [condition, pages, potential, search, sort, type]);
+  }, [condition, pages, potential, rowsByPage, search, sort, type]);
 
   const lastPage = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(pageNumber, lastPage);
@@ -182,60 +202,81 @@ export default function SeoPagesTable({
       ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
       return next;
     });
+  const paginate = <Pagination page={currentPage} pageSize={pageSize} total={rows.length} onPage={setPageNumber} onPageSize={(size) => { setPageSize(size); setPageNumber(1); }} />;
+  const chip = (active: boolean) => `rounded-full border px-3 py-1 text-sm font-medium ${active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700 hover:border-slate-500"}`;
 
   return (
     <section className='rounded-xl border border-slate-200 bg-white p-5 shadow-sm'>
       <div className='flex flex-wrap items-center gap-3'>
-        <h2 className='mr-auto text-lg font-semibold text-slate-950'>{type === "money" ? "Money Pages" : "Seiten"} ({rows.length})</h2>
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder='Pfad oder Keyword suchen' className='rounded-md border border-slate-300 px-3 py-1.5 text-sm' />
-        <select value={type} onChange={(event) => setType(event.target.value as TypeFilter)} className='rounded-md border border-slate-300 px-2 py-1.5 text-sm'>
-          <option value='money'>Money Pages (Kaufabsicht)</option>
-          <option value='all'>Alle Typen</option>
-          {(Object.keys(SEO_PAGE_TYPE_LABELS) as SeoPageType[]).map((key) => <option key={key} value={key}>{SEO_PAGE_TYPE_LABELS[key]}</option>)}
-        </select>
-        <select value={condition} onChange={(event) => setCondition(event.target.value as Condition)} aria-label='Zustand' className='rounded-md border border-slate-300 px-2 py-1.5 text-sm'>
-          {CONDITIONS.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
-        </select>
-        <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className='rounded-md border border-slate-300 px-2 py-1.5 text-sm'>
-          <option value='potential'>Größtes Potenzial zuerst</option>
-          <option value='volume'>Meiste Suchen (Recherche)</option>
-          <option value='score'>Schlechtester Score zuerst</option>
-          <option value='rank'>Beste Position zuerst</option>
-          <option value='issues'>Meiste offene Punkte</option>
-          <option value='clicks'>Meiste Klicks (Google)</option>
-          <option value='impressions'>Meiste Impressionen (Google)</option>
-          <option value='path'>Pfad</option>
-        </select>
+        <div className='mr-auto'>
+          <h2 className='text-lg font-semibold text-slate-950'>{type === "money" ? "Money Pages" : "Seiten"} ({rows.length})</h2>
+          <p className='text-xs text-slate-500'>Platz, Klicks und Veränderung: Search Console, letzte 28 Tage. Ein Klick auf den Namen zeigt Verlauf, Ursachen und Verbesserung.</p>
+        </div>
+        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder='Seite suchen, z. B. Siegen' aria-label='Seite suchen' className='rounded-md border border-slate-300 px-3 py-1.5 text-sm' />
+        <button type='button' aria-pressed={moreFilters} onClick={() => setMoreFilters(!moreFilters)} className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium ${moreFilters ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 text-slate-700"}`}>
+          <SlidersHorizontal className='h-4 w-4' /> Filter
+        </button>
+        <button type='button' aria-pressed={moreColumns} onClick={() => setMoreColumns(!moreColumns)} className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium ${moreColumns ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 text-slate-700"}`} title='Ziel-Keyword, Suchvolumen, SERP-Test, Score und Analyse-Datum einblenden'>
+          <Columns3 className='h-4 w-4' /> Mehr Spalten
+        </button>
       </div>
 
-      <div className='mt-3 flex flex-wrap gap-2 text-xs'>
-        <span className='self-center font-medium text-slate-500'>Schnellauswahl:</span>
-        {PRESETS.map((preset, index) => {
-          const active = type === preset.type && condition === preset.condition;
-          if (!presetCounts[index] && !active) return null;
+      <div className='mt-3 flex flex-wrap gap-2'>
+        <button type='button' onClick={() => setCondition("all")} className={chip(condition === "all")}>Alle</button>
+        {QUICK.map((quick, index) => {
+          const active = condition === quick.condition;
+          if (!quickCounts[index] && !active) return null;
           return (
             <button
-              key={preset.label}
+              key={quick.label}
               type='button'
               onClick={() => {
-                setType(preset.type);
-                setCondition(active ? "all" : preset.condition);
-                if (!active) setSort(preset.sort);
+                setCondition(active ? "all" : quick.condition);
+                if (!active) setSort(quick.sort);
               }}
-              className={`rounded-full border px-3 py-1 font-medium ${active ? "border-violet-600 bg-violet-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:border-violet-400"}`}>
-              {preset.label} ({presetCounts[index]})
+              className={chip(active)}>
+              {quick.label} ({quickCounts[index]})
             </button>
           );
         })}
       </div>
 
-      <div className='mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3 text-sm'>
-        <span className='mr-1 font-medium text-slate-800'>{selectedPages.length} ausgewählt</span>
-        <button type='button' onClick={() => toggle(visibleSelectable.map((page) => page.id), true)} className='rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700'>
-          Diese Tabellenseite ({visibleSelectable.length})
-        </button>
+      {moreFilters && (
+        <div className='mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3 text-sm'>
+          <label className='inline-flex items-center gap-1.5'>
+            Seitentyp
+            <select value={type} onChange={(event) => setType(event.target.value as TypeFilter)} className='rounded-md border border-slate-300 px-2 py-1.5'>
+              <option value='money'>Money Pages (Kaufabsicht)</option>
+              <option value='all'>Alle Typen</option>
+              {(Object.keys(SEO_PAGE_TYPE_LABELS) as SeoPageType[]).map((key) => <option key={key} value={key}>{SEO_PAGE_TYPE_LABELS[key]}</option>)}
+            </select>
+          </label>
+          <label className='inline-flex items-center gap-1.5'>
+            Zustand
+            <select value={condition} onChange={(event) => setCondition(event.target.value as Condition)} className='rounded-md border border-slate-300 px-2 py-1.5'>
+              {CONDITIONS.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
+            </select>
+          </label>
+          <label className='inline-flex items-center gap-1.5'>
+            Sortierung
+            <select value={sort} onChange={(event) => setSort(event.target.value as SortKey)} className='rounded-md border border-slate-300 px-2 py-1.5'>
+              <option value='important'>Wichtigste zuerst</option>
+              <option value='potential'>Größtes Potenzial zuerst</option>
+              <option value='volume'>Meiste Suchen (Recherche)</option>
+              <option value='rank'>Bester Platz zuerst</option>
+              <option value='clicks'>Meiste Klicks</option>
+              <option value='impressions'>Am häufigsten gezeigt</option>
+              <option value='score'>Schlechtester Score zuerst</option>
+              <option value='name'>Name</option>
+            </select>
+          </label>
+        </div>
+      )}
+
+      <div className='mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm'>
+        <span className='mr-1 font-medium text-slate-800'>{selectedPages.length ? `${selectedPages.length} ausgewählt` : "Mehrere Seiten auf einmal verbessern:"}</span>
         <button type='button' onClick={() => toggle(filteredSelectable.map((page) => page.id), true)} className='rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700'>
-          Alle gefilterten ({filteredSelectable.length})
+          Alle in der Liste wählen ({filteredSelectable.length})
         </button>
         {selectedPages.length > 0 && (
           <button type='button' onClick={() => setSelected(new Set())} className='rounded-md px-3 py-1.5 font-medium text-slate-600 hover:underline'>
@@ -244,7 +285,7 @@ export default function SeoPagesTable({
         )}
         <label className='ml-auto inline-flex items-center gap-2 text-slate-700' title='Ohne Haken werden Seiten übersprungen, deren letzte Analyse schon umgesetzt ist'>
           <input type='checkbox' checked={forceAudit} onChange={(event) => setForceAudit(event.target.checked)} className='h-4 w-4' />
-          neu analysieren (auch bereits überarbeitete Seiten)
+          neu mit den Top 5 vergleichen
         </label>
         <button
           type='button'
@@ -255,84 +296,105 @@ export default function SeoPagesTable({
               setSelected(new Set());
             }
           }}
-          className='inline-flex items-center gap-2 rounded-md bg-violet-700 px-4 py-2 font-semibold text-white disabled:opacity-50'>
+          className='inline-flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 font-semibold text-white disabled:opacity-50'>
           {applying ? <LoaderCircle className='h-4 w-4 animate-spin' /> : <Sparkles className='h-4 w-4' />}
           Ausgewählte verbessern
         </button>
       </div>
-      <div className='mt-4'>
-        <Pagination page={currentPage} pageSize={pageSize} total={rows.length} onPage={setPageNumber} onPageSize={(size) => { setPageSize(size); setPageNumber(1); }} />
-      </div>
+      {rows.length > pageSize && <div className='mt-4'>{paginate}</div>}
       <div className='mt-3 overflow-x-auto'>
-        <table className='w-full min-w-[1280px] text-left text-sm'>
-          <thead className='text-xs uppercase text-slate-500'>
+        <table className={`w-full text-left text-sm ${moreColumns ? "min-w-[1400px]" : "min-w-[920px]"}`}>
+          <thead className='text-xs text-slate-500'>
             <tr>
               <th className='py-2 pr-2'>
                 <input
                   type='checkbox'
                   aria-label='Alle Seiten dieser Tabellenseite auswählen'
-                  title={`Nur diese Tabellenseite (${visibleSelectable.length}) – für alle gefilterten den Button oben nutzen`}
                   checked={allVisibleSelected}
                   onChange={(event) => toggle(visibleSelectable.map((page) => page.id), event.target.checked)}
                   className='h-4 w-4'
                 />
               </th>
-              <th className='py-2 pr-3'>Seite</th>
-              <th className='py-2 pr-3'>Keyword</th>
-              <th className='py-2 pr-3' title='Geschätzte Mehr-Klicks pro Monat in den Top 3 (Tab „Chancen“)'>Potenzial</th>
-              <th className='py-2 pr-3' title='Suchen pro Monat für die Keywords dieser Seite (Keyword-Recherche)'>Suchen/Monat</th>
-              <th className='py-2 pr-3' title='Ø Platz laut Search Console, letzte 30 Tage'>Platz (GSC)</th>
-              <th className='py-2 pr-3' title='Einzelne Google-Suche aus Sicht des Ortes (DataForSEO)'>SERP-Test</th>
-              <th className='py-2 pr-3' title='URL-Prüfung der Search Console'>Google-Index</th>
-              <th className='py-2 pr-3'>Score</th>
-              <th className='py-2 pr-3'>Offen</th>
-              <th className='py-2 pr-3' title='Google Search Console, letzte 30 Tage'>Klicks</th>
-              <th className='py-2 pr-3' title='Google Search Console, letzte 30 Tage'>Impr.</th>
-              <th className='py-2'>Analyse</th>
+              <th className='py-2 pr-3 font-semibold'>Seite</th>
+              <th className='py-2 pr-3 font-semibold' title='Durchschnittlicher Platz bei Google (Search Console, 28 Tage); Platz 1 ist ganz oben'>Platz</th>
+              <th className='py-2 pr-3 font-semibold'>Klicks</th>
+              <th className='py-2 pr-3 font-semibold'>Veränderung</th>
+              <th className='py-2 pr-3 font-semibold'>Nächster Schritt</th>
+              <th className='py-2 pr-3 font-semibold' title='Ist die Seite im Google-Index und kennt Google die aktuelle Fassung?'>Bei Google</th>
+              <th className='py-2 pr-3 font-semibold' title='Geschätzte zusätzliche Klicks pro Monat in den Top 3'>Potenzial</th>
+              {moreColumns && (
+                <>
+                  <th className='py-2 pr-3 font-semibold'>Ziel-Keyword</th>
+                  <th className='py-2 pr-3 font-semibold' title='Wie oft gezeigt (Search Console, 28 Tage)'>Gezeigt</th>
+                  <th className='py-2 pr-3 font-semibold' title='Suchen pro Monat für die Keywords dieser Seite (Keyword-Recherche)'>Suchen/Monat</th>
+                  <th className='py-2 pr-3 font-semibold' title='Einzelne Google-Suche aus Sicht des Ortes (DataForSEO) – nur zur Kontrolle'>SERP-Test</th>
+                  <th className='py-2 pr-3 font-semibold' title='Vergleich mit den Top 5 (0–100)'>Score</th>
+                  <th className='py-2 font-semibold'>Verglichen am</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody className='divide-y divide-slate-100'>
-            {visible.map((page) => (
-              <tr key={page.id} className={selected.has(page.id) ? "bg-violet-50/60" : undefined}>
-                <td className='py-2 pr-2'>
-                  <input
-                    type='checkbox'
-                    aria-label={`${page.path} auswählen`}
-                    disabled={!selectable(page)}
-                    title={selectable(page) ? undefined : "Liegt im Code – nicht automatisch änderbar"}
-                    checked={selected.has(page.id)}
-                    onChange={(event) => toggle([page.id], event.target.checked)}
-                    className='h-4 w-4'
-                  />
-                </td>
-                <td className='py-2 pr-3'>
-                  <Link href={`/admin/${encodeURIComponent(userId)}/seo/${page.id}`} className='font-medium text-blue-700 hover:underline'>{page.path}</Link>
-                  <span className='block text-xs text-slate-500'>{SEO_PAGE_TYPE_LABELS[page.pageType]}</span>
-                </td>
-                <td className='py-2 pr-3'><KeywordCell page={page} onSave={(keyword) => onSaveKeyword(page.id, keyword)} /></td>
-                <td className='py-2 pr-3' title={potential.get(page.id)?.summary}>
-                  {potential.get(page.id)?.clicks ? <span className='font-semibold text-emerald-700'>+{formatClicks(potential.get(page.id)!.clicks)}</span> : <span className='text-slate-400'>–</span>}
-                </td>
-                <td className='py-2 pr-3'>{potential.get(page.id)?.volume ? formatNumber(potential.get(page.id)!.volume) : <span className='text-slate-400'>–</span>}</td>
-                <td className='py-2 pr-3 font-semibold'>{page.gsc?.impressions ? rankLabel(page.gsc.position) : "–"}</td>
-                <td className='py-2 pr-3 text-slate-600'>{rankLabel(page.rank)} <RankTrend page={page} /></td>
-                <td className='py-2 pr-3'><IndexCell page={page} /></td>
-                <td className={`py-2 pr-3 font-semibold ${scoreTone(page.score)}`}>{page.score ?? "–"}</td>
-                <td className='py-2 pr-3'>{page.lastAuditId ? page.openIssues : "–"}</td>
-                <td className='py-2 pr-3'>{page.gsc ? page.gsc.clicks.toLocaleString("de-DE") : "–"}</td>
-                <td className='py-2 pr-3'>{page.gsc ? page.gsc.impressions.toLocaleString("de-DE") : "–"}</td>
-                <td className='py-2 text-xs text-slate-500'>{page.lastAuditAt ? new Date(page.lastAuditAt).toLocaleDateString("de-DE") : "noch nie"}</td>
-              </tr>
-            ))}
+            {visible.map((page) => {
+              const { row, potential: chance } = contextOf(page);
+              const position = positionOf(page, row);
+              const task = row?.task;
+              return (
+                <tr key={page.id} className={selected.has(page.id) ? "bg-blue-50/60" : undefined}>
+                  <td className='py-2.5 pr-2 align-top'>
+                    <input
+                      type='checkbox'
+                      aria-label={`${seoPageName(page)} auswählen`}
+                      disabled={!selectable(page)}
+                      title={selectable(page) ? undefined : "Liegt im Code – nicht automatisch änderbar"}
+                      checked={selected.has(page.id)}
+                      onChange={(event) => toggle([page.id], event.target.checked)}
+                      className='h-4 w-4'
+                    />
+                  </td>
+                  <td className='py-2.5 pr-3 align-top'>
+                    <Link href={`/admin/${encodeURIComponent(userId)}/seo/${page.id}`} className='font-medium text-blue-700 hover:underline'>{seoPageName(page)}</Link>
+                    <span className='block text-xs text-slate-500'>{page.path} · {SEO_PAGE_TYPE_LABELS[page.pageType]}</span>
+                  </td>
+                  <td className='py-2.5 pr-3 align-top font-semibold'>
+                    {place(position)}
+                    {row && row.previous.position !== null && position !== null && Math.abs(row.previous.position - position) >= 0.5 && (
+                      <span className='block text-xs font-normal text-slate-500'>vorher {place(row.previous.position)}</span>
+                    )}
+                  </td>
+                  <td className='py-2.5 pr-3 align-top'>{row ? formatNumber(row.current.clicks) : page.gsc ? formatNumber(page.gsc.clicks) : "–"}</td>
+                  <td className='py-2.5 pr-3 align-top'>{row && row.verdict !== "zu wenig Daten" ? <VerdictBadge verdict={row.verdict} basis={row.basis} /> : <span className='text-slate-400' title='Zu wenig Daten für eine Bewertung'>–</span>}</td>
+                  <td className='max-w-64 py-2.5 pr-3 align-top' title={task?.reason}>
+                    {task && task.kind !== "nichts" ? (
+                      <Link href={`/admin/${encodeURIComponent(userId)}/seo/${page.id}`} className={task.kind === "warten" ? "text-slate-500 hover:underline" : "font-medium text-slate-900 hover:underline"}>
+                        {task.title}
+                      </Link>
+                    ) : (
+                      <span className='text-slate-400'>{task ? "nichts zu tun" : "–"}</span>
+                    )}
+                  </td>
+                  <td className='py-2.5 pr-3 align-top'><IndexCell page={page} /></td>
+                  <td className='py-2.5 pr-3 align-top' title={chance?.summary}>
+                    {chance?.clicks ? <span className='font-semibold text-emerald-700'>+{formatClicks(chance.clicks)}</span> : <span className='text-slate-400'>–</span>}
+                  </td>
+                  {moreColumns && (
+                    <>
+                      <td className='py-2.5 pr-3 align-top'><KeywordCell page={page} onSave={(keyword) => onSaveKeyword(page.id, keyword)} /></td>
+                      <td className='py-2.5 pr-3 align-top'>{row ? formatNumber(row.current.impressions) : page.gsc ? formatNumber(page.gsc.impressions) : "–"}</td>
+                      <td className='py-2.5 pr-3 align-top'>{chance?.volume ? formatNumber(chance.volume) : <span className='text-slate-400'>–</span>}</td>
+                      <td className='py-2.5 pr-3 align-top text-slate-600'>{rankLabel(page.rank)}</td>
+                      <td className={`py-2.5 pr-3 align-top font-semibold ${scoreTone(page.score)}`}>{page.score ?? "–"}</td>
+                      <td className='py-2.5 align-top text-xs text-slate-500'>{page.lastAuditAt ? new Date(page.lastAuditAt).toLocaleDateString("de-DE") : "noch nie"}</td>
+                    </>
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
-        {!rows.length && <p className='py-6 text-center text-sm text-slate-500'>Keine Seiten für diese Filter.</p>}
+        {!rows.length && <p className='py-6 text-center text-sm text-slate-500'>Keine Seiten für diese Auswahl.</p>}
       </div>
-      {rows.length > pageSize && (
-        <div className='mt-3'>
-          <Pagination page={currentPage} pageSize={pageSize} total={rows.length} onPage={setPageNumber} onPageSize={(size) => { setPageSize(size); setPageNumber(1); }} />
-        </div>
-      )}
+      <div className='mt-3'>{paginate}</div>
     </section>
   );
 }

@@ -1,5 +1,7 @@
 "use server";
 
+import { writePage } from "@/lib/pageVersions";
+import type { ChangeContext } from "@/types/seo/SeoHistory";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { authorizeAdminIdToken } from "@/lib/adminApiAuth";
@@ -92,6 +94,8 @@ async function uniqueSlug(value: string, ignoreId?: string) {
   throw new Error("Es konnte keine freie Projekt-URL gefunden werden.");
 }
 
+const editorChange = (reason: string): ChangeContext => ({ trigger: "admin", actor: "Admin (Projekte)", reason });
+
 function revalidateProject(...slugs: string[]) {
   revalidatePath("/projekte");
   revalidatePath("/sitemaps/static/sitemap.xml");
@@ -102,7 +106,7 @@ async function createProjectDocument(data: Omit<Project, "id" | "slug" | "create
   const now = Date.now();
   const reference = collection().doc();
   const slug = await uniqueSlug(data.title);
-  await reference.create({ ...data, slug, createdAt: now, updatedAt: now });
+  await writePage({ kind: "create", reference, data: { ...data, slug, createdAt: now, updatedAt: now } }, editorChange("Projekt angelegt"));
   return reference.id;
 }
 
@@ -195,7 +199,7 @@ export async function updateProject(input: z.infer<typeof updateSchema>): Promis
       patch.slug = await uniqueSlug(parsed.patch.slug, project.id);
     }
     if (parsed.patch.blocks) patch.blocks = parsed.patch.blocks as unknown as CityServiceBlock[];
-    await reference.update(patch);
+    await writePage({ kind: "update", reference, data: patch }, editorChange("Projekt gespeichert"));
     const updated = serializeProject(project.id, (await reference.get()).data()!);
     revalidateProject(project.slug, updated.slug);
     return { success: true, data: updated };
@@ -215,7 +219,7 @@ export async function regenerateProject(
     await authorize(parsed);
     const { reference, project } = await getOwnedProject(parsed);
     const content = await generateProjectContent({ ...project, briefing: parsed.briefing });
-    await reference.update({ ...content, briefing: parsed.briefing, updatedAt: Date.now() });
+    await writePage({ kind: "update", reference, data: { ...content, briefing: parsed.briefing, updatedAt: Date.now() } }, editorChange("Projekttexte per KI neu erstellt"));
     revalidateProject(project.slug);
     return { success: true, data: serializeProject(project.id, (await reference.get()).data()!) };
   } catch (error) {
@@ -228,7 +232,7 @@ export async function deleteProject(input: z.infer<typeof projectIdSchema>): Pro
     const parsed = projectIdSchema.parse(input);
     await authorize(parsed);
     const { reference, project } = await getOwnedProject(parsed);
-    await reference.delete();
+    await writePage({ kind: "delete", reference }, editorChange("Projekt gelöscht"));
     revalidateProject(project.slug);
     return { success: true, data: null };
   } catch (error) {

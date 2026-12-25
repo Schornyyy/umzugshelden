@@ -1,4 +1,6 @@
 import JsonLd from "@/components/JsonLd";
+import { blogCategorySlug } from "@/lib/blogCategorySlug";
+import { pageMetadata } from "@/lib/pageMetadata";
 import { collectionPageGraph } from "@/lib/structuredData";
 import {
   listPublicBlogPages,
@@ -10,11 +12,12 @@ import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Blog & Ratgeber",
+export const metadata: Metadata = pageMetadata({
+  path: "/blog",
+  title: "Ratgeber & Blog | Umzugshelden",
   description:
-    "Alle Ratgeber und Blogbeiträge zu Umzug, Streicharbeiten, Möbelservice und Entrümpelung.",
-};
+    "Ratgeber der Umzugshelden zu Umzug, Entrümpelung, Anstricharbeiten und Möbelservice – mit Tipps für Planung, Kosten und Ablauf im Kreis Olpe und Umgebung.",
+});
 
 const categories: Array<{
   key: AdminBlogMainCategory;
@@ -64,7 +67,7 @@ export default async function BlogOverview() {
           ],
           items: categories.map((category) => ({
             name: category.label,
-            path: `/blog/${category.key}`,
+            path: `/blog/${blogCategorySlug(category.key)}`,
           })),
         })}
       />
@@ -94,7 +97,7 @@ export default async function BlogOverview() {
             return (
               <li key={category.key}>
                 <Link
-                  href={`/blog/${category.key}`}
+                  href={`/blog/${blogCategorySlug(category.key)}`}
                   className='block h-full rounded-xl border bg-white p-5 transition hover:border-green-600 hover:shadow-sm'>
                   <h3 className='text-lg font-semibold'>{category.label}</h3>
                   <p className='mt-2 text-sm text-slate-600'>

@@ -33,6 +33,15 @@ Das Firebase-Projekt wird mit anderen Plattformen geteilt – Claude sieht nur S
 - seoCenterSite/{ownerId}: Gesamtanalyse; seoCenterPerformance/{ownerId}: 30-Tage-Cache; seoCenterMapsProfile: eigenes Maps-Profil.
 - seoAutopilot/{ownerId}: Autopilot (status, phase plan→cannibalization→optimize→content→summary→done, settings, plan, log, stats).
 
+## SEO-Verlauf
+Werkzeuge: seo_changes (Website/Seite/Zeitraum), seo_page_history, seo_events, seo_restore_version, seo_keyword_research (kostet Geld, ohne confirm nur Vorschau).
+Zahlen (Platz, Klicks, Impressionen, Klickrate) stammen nur aus der Search Console; die DataForSEO-Position heißt „SERP-Test“.
+- seoGsc_umzugshelden: Tageswerte je Seite und Suchanfrage (Archiv, ein Dokument je Monat und Seite).
+- seoVersions_umzugshelden: jede Inhaltsänderung mit altem Stand. seoEvents_umzugshelden: Zeitleiste.
+- seoSerp_umzugshelden: Top-5-Verlauf je Money Page. seoAnalysis_umzugshelden: tägliche Auswertung, Aufgaben.
+- seoUsage_umzugshelden: DataForSEO-Verbrauch und Monatsbudget.
+Inhalte nur über firestore_update/firestore_set/firestore_delete oder die SEO-Werkzeuge ändern – so entsteht automatisch eine Version.
+
 ## Blog-Pipeline
 - blogGenerationWorkflows: Artikel in Arbeit (stage keyword→research→blueprint→sections→n8n→links→quality→completed/failed, autopilotRunId).
 - blogGenerationProposals: fertige Vorschläge (status pending|accepted|rejected) – Freigabe im Admin unter Blog → Vorschläge.

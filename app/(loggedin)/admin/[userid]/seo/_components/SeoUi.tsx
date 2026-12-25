@@ -1,17 +1,48 @@
 import { isMoneyPage } from "@/lib/seoIntent";
 import type { SeoCenterPage, SeoCenterRun } from "@/types/seo/SeoCenter";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 /** Kennzahl-Kachel des SEO-Centers. */
-export function Tile({ label, value, hint, tone = "bg-slate-50 text-slate-900" }: { label: string; value: ReactNode; hint?: string; tone?: string }) {
+export function Tile({ label, value, hint, tone = "bg-slate-50 text-slate-900" }: { label: string; value: ReactNode; hint?: ReactNode; tone?: string }) {
   return (
     <div className={`rounded-lg p-4 ${tone}`}>
       <p className='text-xs opacity-80'>{label}</p>
       <p className='mt-1 text-2xl font-bold'>{value}</p>
-      {hint && <p className='mt-1 text-xs opacity-70'>{hint}</p>}
+      {hint && <div className={`mt-1 text-xs ${typeof hint === "string" ? "opacity-70" : ""}`}>{hint}</div>}
     </div>
+  );
+}
+
+/**
+ * Veränderung zum Vorzeitraum: Pfeil und Prozent (Platz: Plätze), grün = besser, rot = schlechter.
+ * `lowerIsBetter` für den Google-Platz.
+ */
+export function Trend({
+  current,
+  previous,
+  lowerIsBetter = false,
+  unit = "percent",
+  against = "zu den 28 Tagen davor",
+}: {
+  current: number | null;
+  previous: number | null;
+  lowerIsBetter?: boolean;
+  unit?: "percent" | "places";
+  against?: string;
+}) {
+  if (current === null || previous === null || !previous) return <span className='text-slate-500'>kein Vergleich möglich</span>;
+  const delta = current - previous;
+  const size = unit === "places" ? Math.abs(delta) : Math.abs(delta / previous) * 100;
+  if (size < (unit === "places" ? 0.1 : 1)) return <span className='text-slate-500'>unverändert {against}</span>;
+  const better = lowerIsBetter ? delta < 0 : delta > 0;
+  const text = unit === "places" ? `${size.toLocaleString("de-DE", { maximumFractionDigits: 1 })} ${size === 1 ? "Platz" : "Plätze"} ${better ? "besser" : "schlechter"}` : `${delta > 0 ? "+" : "−"}${Math.round(size)} %`;
+  return (
+    <span className={`font-medium ${better ? "text-emerald-700" : "text-red-700"}`}>
+      {(lowerIsBetter ? better : delta > 0) ? <ArrowUp className='mr-0.5 inline h-3 w-3 align-[-2px]' aria-hidden /> : <ArrowDown className='mr-0.5 inline h-3 w-3 align-[-2px]' aria-hidden />}
+      {text} <span className='font-normal text-slate-500'>{against}</span>
+    </span>
   );
 }
 
@@ -71,8 +102,8 @@ export function applyConfirmText(pages: Array<Pick<SeoCenterPage, "path" | "page
     reason ?? "",
     "",
     `Je Seite: ${forceAudit ? "neue Wettbewerbsanalyse der Top 5" : "Wettbewerbsanalyse der Top 5 (falls keine oder älter als 30 Tage)"} inklusive der echten Suchanfragen aus der Search Console, neuer Title & Description, Umbau der Pagebuilder-Blöcke (überarbeiten, entfernen, neu), danach Kontroll-Analyse. Jeder Umbau lässt sich auf der Detailseite rückgängig machen.`,
-    money ? `${money === count ? (count === 1 ? "Die Money Page kommt" : "Die Money Pages kommen") : `${money} Money Pages kommen`} in die Erfolgskontrolle (Tab „Autopilot“).` : "",
-    `Die Änderungen gehen direkt live. Kosten ca. ${(count * 2 * 0.002).toFixed(2)} $ DataForSEO + KI. Läuft schon eine Umsetzung, werden die Seiten angehängt; Fortschritt im Tab „Seiten“.`,
+    money ? `${money === count ? (count === 1 ? "Die Money Page kommt" : "Die Money Pages kommen") : `${money} Money Pages kommen`} in die Erfolgskontrolle (Bereich „Automatik & Einstellungen“).` : "",
+    `Die Änderungen gehen direkt live. Kosten ca. ${(count * 2 * 0.002).toFixed(2)} $ DataForSEO + KI. Läuft schon eine Umsetzung, werden die Seiten angehängt; den Fortschritt zeigt die Leiste oben.`,
   ]
     .filter((line, index) => line || index === 2)
     .join("\n");

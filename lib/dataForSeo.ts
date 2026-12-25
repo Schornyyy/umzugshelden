@@ -1,3 +1,4 @@
+import { assertDataForSeoBudget, recordDataForSeoCost } from "@/lib/dataForSeoBudget";
 import "server-only";
 
 import { generationSiteUrl } from "@/lib/generationPagePolicy";
@@ -109,9 +110,12 @@ function releaseSlot() {
 
 async function postOnce(path: string, task: Record<string, unknown>, timeoutMs: number) {
   if (Date.now() < authRejectedUntil) throw new DataForSeoAuthError();
+  await assertDataForSeoBudget();
   await acquireSlot();
   try {
-    return await postUnlimited(path, task, timeoutMs);
+    const response = await postUnlimited(path, task, timeoutMs);
+    await recordDataForSeoCost(response.cost);
+    return response;
   } finally {
     releaseSlot();
   }

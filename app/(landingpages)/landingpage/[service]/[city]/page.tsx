@@ -1,6 +1,7 @@
 import CityServiceBlocksRenderer from "@/components/city/CityServiceBlocksRenderer";
 import ServiceSchema from "@/components/ServiceSchema";
-import { pickPageReviews } from "@/lib/cityPageLayout";
+import { getCityImagePool } from "@/lib/cityImagePool";
+import { pickPageReviews, replacePlaceholderImages } from "@/lib/cityPageLayout";
 import { buildCityServiceRenderContext } from "@/lib/cityServiceRenderContext";
 import {
   getCityServiceHeroImage,
@@ -12,7 +13,7 @@ import {
   getPublicReviewSettings,
 } from "@/lib/reviewSettingsServer";
 import { getNearbyCities } from "@/statics/Lists";
-import { generationSiteUrl } from "@/lib/generationPagePolicy";
+import { pageMetadata } from "@/lib/pageMetadata";
 import { seoLandingPagePath } from "@/lib/seoLandingPages";
 import { getPublishedSeoLandingPage } from "@/lib/seoLandingPageServer";
 import type { Metadata } from "next";
@@ -26,27 +27,37 @@ type Props = {
 
 async function loadPage({ params }: Props) {
   const { service, city } = await params;
-  return getPublishedSeoLandingPage(
+  const page = await getPublishedSeoLandingPage(
     decodeURIComponent(service),
     decodeURIComponent(city),
   );
+  if (!page) return null;
+  // Gespeicherte Platzhalter (fremdes Ladenfoto) durch echte Fotos der Umzugshelden ersetzen
+  const images = await getCityImagePool(
+    process.env.NEXT_PUBLIC_OWNERID?.trim() || "default",
+    page.cityName,
+    page.serviceKey,
+  );
+  return { ...page, blocks: replacePlaceholderImages(page.blocks, images) };
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const page = await loadPage(props);
   if (!page) return {};
+  const { context } = buildCityServiceRenderContext({
+    cityName: page.cityName,
+    serviceKey: page.serviceKey,
+    primaryKeyword: page.keyword,
+  });
+  const heroImage = getCityServiceHeroImage(page.blocks, context);
   return {
-    title: page.metaTitle,
-    description: page.metaDescription,
-    keywords: page.keywords,
-    alternates: {
-      canonical: `${generationSiteUrl()}${seoLandingPagePath(page.keywordSlug, page.citySlug)}`,
-    },
-    openGraph: {
+    ...pageMetadata({
+      path: seoLandingPagePath(page.keywordSlug, page.citySlug),
       title: page.metaTitle,
       description: page.metaDescription,
-      type: "website",
-    },
+      keywords: page.keywords,
+      image: heroImage?.image ? { url: heroImage.image, alt: heroImage.imageAlt || page.metaTitle } : null,
+    }),
     robots: { index: true, follow: true },
   };
 }

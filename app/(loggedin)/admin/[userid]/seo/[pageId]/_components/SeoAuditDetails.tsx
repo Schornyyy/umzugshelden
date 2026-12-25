@@ -143,13 +143,13 @@ export default function SeoAuditDetails({ audit }: { audit: SeoCenterAudit }) {
       </Card>
 
       {((audit.searchQueries?.length ?? 0) > 0 || (audit.researchKeywords?.length ?? 0) > 0) && (
-        <div className='grid gap-4 lg:grid-cols-2'>
+        <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
           {audit.searchQueries && audit.searchQueries.length > 0 && <SearchQueries queries={audit.searchQueries} />}
           {audit.researchKeywords && audit.researchKeywords.length > 0 && <ResearchKeywords keywords={audit.researchKeywords} />}
         </div>
       )}
 
-      <div className='grid gap-4 lg:grid-cols-2'>
+      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
         <Card title={`Google Top 10 für „${audit.keyword}“ (${audit.locationName})`}>
           <ol className='space-y-1.5 text-sm'>
             {audit.serp.map((result) => (
@@ -178,7 +178,7 @@ export default function SeoAuditDetails({ audit }: { audit: SeoCenterAudit }) {
         )}
       </div>
 
-      <div className='grid gap-4 lg:grid-cols-2'>
+      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
         {audit.maps && (
           <Card title={`Google Maps${audit.mapsKeyword ? ` – „${audit.mapsKeyword}“ in ${audit.locationName}` : ""}`}>
             <p className='text-sm'>

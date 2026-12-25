@@ -3,16 +3,15 @@ import {
   listPublicBlogPages,
   listPublicBlogSubcategories,
 } from "@/lib/blogPublicData";
+import { blogCategorySlug } from "@/lib/blogCategorySlug";
 import type { MetadataRoute } from "next";
 
 // If domain changes, adjust here or move to config
 const BASE_URL = "https://www.umzugshelden.io";
-const MAIN_CATEGORIES: { key: string; path: string }[] = [
-  { key: "umzug", path: "/blog/umzug" },
-  { key: "streicharbeit", path: "/blog/streicharbeit" },
-  { key: "ratgeber", path: "/blog/ratgeber" },
-  { key: "entrümpelung", path: "/blog/entrümpelung" },
-];
+const MAIN_CATEGORIES = ["umzug", "streicharbeit", "ratgeber", "entrümpelung"].map((key) => ({
+  key,
+  path: `/blog/${blogCategorySlug(key)}`,
+}));
 
 export const dynamic = "force-dynamic"; // always latest content
 
@@ -35,7 +34,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const allSubcategories = await listPublicBlogSubcategories();
   for (const sub of allSubcategories) {
     entries.push({
-      url: `${BASE_URL}/blog/${sub.mainCategory}/${sub.slug}`,
+      url: `${BASE_URL}/blog/${blogCategorySlug(sub.mainCategory)}/${sub.slug}`,
       lastModified: new Date(sub.updatedAt || sub.createdAt),
       priority: 0.6,
       changeFrequency: "daily",

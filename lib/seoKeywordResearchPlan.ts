@@ -156,6 +156,7 @@ export function buildResearchRows(input: {
         cpc: volume?.cpc ?? null,
         competition: volume?.competition ?? null,
         trend: volume ? trendOf(volume.monthly) : null,
+        ...(volume?.monthly.length ? { monthly: volume.monthly } : {}),
         impressions,
         clicks: gsc?.clicks ?? 0,
         position,

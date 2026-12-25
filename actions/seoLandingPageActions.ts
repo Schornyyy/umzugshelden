@@ -1,5 +1,6 @@
 "use server";
 
+import { writePages } from "@/lib/pageVersions";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { authorizeAdminIdToken } from "@/lib/adminApiAuth";
@@ -65,17 +66,6 @@ async function pageReferences(campaignId: string) {
   return snapshot.docs;
 }
 
-async function commitInChunks(
-  documents: FirebaseFirestore.QueryDocumentSnapshot[],
-  apply: (batch: FirebaseFirestore.WriteBatch, document: FirebaseFirestore.QueryDocumentSnapshot) => void,
-) {
-  const database = getAdminDatabase();
-  for (let offset = 0; offset < documents.length; offset += 400) {
-    const batch = database.batch();
-    documents.slice(offset, offset + 400).forEach((document) => apply(batch, document));
-    await batch.commit();
-  }
-}
 
 function revalidateCampaignPages(keywordSlug: string, documents: FirebaseFirestore.QueryDocumentSnapshot[]) {
   documents.forEach((document) =>
@@ -123,8 +113,9 @@ export async function setSeoLandingCampaignPublished(
     await authorize(parsed);
     const { reference, document } = await getOwnedCampaign(parsed);
     const pages = await pageReferences(parsed.campaignId);
-    await commitInChunks(pages, (batch, page) =>
-      batch.update(page.ref, { published: parsed.published, updatedAt: Date.now() }),
+    await writePages(
+      pages.map((page) => ({ kind: "update" as const, reference: page.ref, data: { published: parsed.published, updatedAt: Date.now() } })),
+      { trigger: "admin", actor: "Admin (Landingpage-Kampagnen)", reason: parsed.published ? "Kampagne veröffentlicht" : "Kampagne ausgeblendet" },
     );
     await reference.update({ published: parsed.published, updatedAt: Date.now() });
     revalidateCampaignPages(String(document.get("keywordSlug")), pages);
@@ -164,7 +155,10 @@ export async function deleteSeoLandingCampaign(
     await authorize(parsed);
     const { reference, document } = await getOwnedCampaign(parsed);
     const pages = await pageReferences(parsed.campaignId);
-    await commitInChunks(pages, (batch, page) => batch.delete(page.ref));
+    await writePages(
+      pages.map((page) => ({ kind: "delete" as const, reference: page.ref })),
+      { trigger: "admin", actor: "Admin (Landingpage-Kampagnen)", reason: "Kampagne gelöscht" },
+    );
     await reference.delete();
     revalidateCampaignPages(String(document.get("keywordSlug")), pages);
     return { success: true, data: undefined };

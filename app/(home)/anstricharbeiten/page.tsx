@@ -21,23 +21,15 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import React from "react";
+import { pageMetadata } from "@/lib/pageMetadata";
 
-export async function generateMetadata() {
-  return {
-    title: "Anstricharbeiten Olpe & Umgebung — Wohnungsübergabe | Umzugshelden",
-    description:
-      "Professionelle Anstricharbeiten und Schönheitsreparaturen für Ihre Wohnungsübergabe im Kreis Olpe. Umzugshelden streicht Wände, Decken und renoviert Ihre Wohnung termingerecht und günstig.",
-    openGraph: {
-      title: "Anstricharbeiten für Wohnungsübergabe | Umzugshelden",
-      description:
-        "Schönheitsreparaturen, Streichen, Tapezieren – wir bereiten Ihre Wohnung optimal für die Übergabe vor.",
-      url: "https://www.umzugshelden.io/anstricharbeiten",
-    },
-    alternates: {
-      canonical: "https://www.umzugshelden.io/anstricharbeiten",
-    },
-  };
-}
+export const metadata = pageMetadata({
+  path: "/anstricharbeiten",
+  title: "Anstricharbeiten in Olpe & Umgebung | Umzugshelden",
+  description:
+    "Wände und Decken streichen, Schönheitsreparaturen vor der Wohnungsübergabe: Anstricharbeiten der Umzugshelden im Kreis Olpe – auch zusammen mit dem Umzug.",
+  image: { url: encodeURI("/images/anstricharbeiten.webp"), alt: "Anstricharbeiten durch die Umzugshelden" },
+});
 
 const faqs: FAQType[] = [
   {

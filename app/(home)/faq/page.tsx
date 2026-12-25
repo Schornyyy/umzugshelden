@@ -6,13 +6,14 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import React from "react";
 
-export async function generateMetadata() {
-  return {
-    title: "FAQ — Häufige Fragen | Umzugshelden",
-    description:
-      "Antworten auf die häufigsten Fragen zu Umzugsservice, Anstricharbeiten und Möbelmontage von Umzugshelden im Kreis Olpe.",
-  };
-}
+import { pageMetadata } from "@/lib/pageMetadata";
+
+export const metadata = pageMetadata({
+  path: "/faq",
+  title: "Häufige Fragen (FAQ) | Umzugshelden",
+  description:
+    "Antworten auf häufige Fragen zu Umzug, Entrümpelung, Seniorenumzug, Möbelmontage und Anstricharbeiten der Umzugshelden im Kreis Olpe: Ablauf, Kosten, Termine.",
+});
 
 const faqUmzug: FAQType[] = [
   {

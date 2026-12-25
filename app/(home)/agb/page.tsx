@@ -1,12 +1,13 @@
 import React from "react";
 
-export async function generateMetadata() {
-  return {
-    title: "AGB — Allgemeine Geschäftsbedingungen | Umzugshelden",
-    description:
-      "Allgemeine Geschäftsbedingungen der Umzugshelden, Inhaber Muhammed Ali Güngör, Drolshagen.",
-  };
-}
+import { pageMetadata } from "@/lib/pageMetadata";
+
+export const metadata = pageMetadata({
+  path: "/agb",
+  title: "AGB – Allgemeine Geschäftsbedingungen | Umzugshelden",
+  description:
+    "Allgemeine Geschäftsbedingungen der Umzugshelden (Inhaber Muhammed Ali Güngör, Drolshagen) für Umzüge, Anstricharbeiten und Möbelmontage.",
+});
 
 const sections = [
   {

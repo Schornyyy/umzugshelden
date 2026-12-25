@@ -1,6 +1,7 @@
 import type { CityServiceKey } from "@/types/city/CityServicePage";
 
-export type LayoutImage = { src: string; alt: string };
+/** `regional`: Projektfoto aus einem anderen Ort – die gespeicherte Beschreibung einer Seite passt dann nicht. */
+export type LayoutImage = { src: string; alt: string; regional?: boolean };
 
 const img = (path: string, alt: string): LayoutImage => ({ src: encodeURI(path), alt });
 

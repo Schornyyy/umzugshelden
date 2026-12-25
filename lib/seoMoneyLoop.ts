@@ -1,3 +1,8 @@
+import { windowSinceChange } from "@/lib/seoChange";
+import { listPageEvents } from "@/lib/seoEvents";
+import { daysBetween, lastFullDay, totalsBetween } from "@/lib/seoGscData";
+import { loadPageArchive } from "@/lib/seoGscArchive";
+import { berlinDay } from "@/lib/seoHistoryAnalysis";
 import "server-only";
 
 import { dataForSeoUnavailableMessage, isDataForSeoConfigured } from "@/lib/dataForSeo";
@@ -75,11 +80,22 @@ const backupFor = (backups: RewriteBackup[], change: SeoMoneyLoopChange) =>
 async function revertChange(ownerId: string, change: SeoMoneyLoopChange, backup: RewriteBackup | undefined, detail: string): Promise<SeoMoneyLoopChange> {
   if (!backup) return { ...change, detail: `${detail} – kein Inhalts-Backup, bitte manuell prüfen` };
   try {
-    await undoSeoRewrite(ownerId, backup.auditId);
+    await undoSeoRewrite(ownerId, backup.auditId, "Money-Page-Automatik");
     return { ...change, verdict: "reverted", detail: `${detail} – Inhalte zurückgesetzt` };
   } catch (error) {
     return { ...change, detail: `${detail} – Zurücksetzen fehlgeschlagen: ${errorText(error)}` };
   }
+}
+
+async function archiveTotals(ownerId: string, change: SeoMoneyLoopChange, lastCrawlAt: number | null) {
+  const events = await listPageEvents(ownerId, change.path, change.startedAt);
+  const read = [...events.filter((event) => event.type === "index-gelesen").map((event) => event.at), ...(lastCrawlAt ? [lastCrawlAt] : [])].filter((at) => at >= change.startedAt).sort((left, right) => left - right)[0];
+  if (!read) return null;
+  const window = windowSinceChange(berlinDay(read), lastFullDay());
+  // Erst ab zwei Wochen nach dem Lesen aussagekräftig
+  if (!window || daysBetween(window.from, window.to) < 13) return null;
+  const { page } = await loadPageArchive(ownerId, change.path, window.previousFrom, window.to);
+  return { before: totalsBetween(page.days, window.previousFrom, window.previousTo), after: totalsBetween(page.days, window.from, window.to) };
 }
 
 /** Vorher/nachher vergleichen; mit `revert` werden klar verschlechterte Seiten zurückgesetzt. */
@@ -87,7 +103,9 @@ async function evaluateChange(ownerId: string, change: SeoMoneyLoopChange, total
   const current = totals.get(change.pageId);
   const base = { ...change, evaluatedAt: Date.now(), current: current?.gsc ?? EMPTY_TOTALS, rankAfter: current?.rank ?? null };
   if (!current) return { ...base, verdict: "unchanged", detail: "Seite nicht mehr vorhanden" };
-  const result = evaluateMoneyChange(change.baseline, current.gsc);
+  // Aus dem GSC-Archiv: gleich lange Zeiträume vor und nach dem Tag, an dem Google die Änderung gelesen hat
+  const archived = await archiveTotals(ownerId, change, current.index?.lastCrawlAt ?? null);
+  const result = evaluateMoneyChange(archived?.before ?? change.baseline, archived?.after ?? current.gsc);
   const next: SeoMoneyLoopChange = { ...base, verdict: result.verdict, detail: result.detail };
   return result.verdict === "worse" && revert ? revertChange(ownerId, next, backupFor(backups, change), result.detail) : next;
 }
@@ -173,7 +191,7 @@ export async function runSeoMoneyLoop(ownerId: string, options: { force?: boolea
 
   const startedAt = Date.now();
   if (candidates.length) {
-    await enqueueSeoApply(ownerId, candidates.map((candidate) => candidate.pageId), { forceAudit: true });
+    await enqueueSeoApply(ownerId, candidates.map((candidate) => candidate.pageId), { forceAudit: true, origin: "money-loop" });
     const byId = new Map(pages.map((page) => [page.id, page]));
     changes = [...candidates.map((candidate) => newChange(byId.get(candidate.pageId)!, candidate.reason, startedAt)), ...changes];
     log.push(`${candidates.length} Money Pages werden überarbeitet: ${candidates.map((candidate) => `${candidate.path} (${candidate.reason})`).join(", ")}`);
@@ -204,7 +222,7 @@ async function blockedPageIds(ownerId: string, changes: SeoMoneyLoopChange[], ev
   return new Set([...changes.filter((change) => change.verdict === "pending").map((change) => change.pageId), ...recent.map((entry) => entry.pageId)]);
 }
 
-/** Mögliche Mehr-Klicks je Seite – dieselbe Bewertung wie im Tab „Chancen“. */
+/** Mögliche Mehr-Klicks je Seite – dieselbe Bewertung wie bei den Aufgaben im SEO-Center. */
 async function potentialByPage(ownerId: string, pages: SeoCenterPage[], rows: SeoKeywordRow[]) {
   const research = await readSeoKeywordResearch(ownerId).catch(() => null);
   const { opportunities } = buildSeoOpportunities({ pages, keywordRows: rows, research, cities: researchCities(pages) });
@@ -256,7 +274,7 @@ export async function improveSeoMoneyPage(ownerId: string, pageId: string, reaso
   if (!page.editable) throw new Error("Diese Seite liegt im Code und kann nicht automatisch überarbeitet werden.");
   const autopilot = await seoAutopilotReference(ownerId).get();
   if (autopilot.get("status") === "running") throw new Error("Der Autopilot läuft – bitte abwarten oder stoppen.");
-  const { added } = await enqueueSeoApply(ownerId, [page.id], { forceAudit: true });
+  const { added } = await enqueueSeoApply(ownerId, [page.id], { forceAudit: true, origin: "money-loop" });
   if (!added) throw new Error(`${page.path} wird bereits überarbeitet.`);
   await trackSeoMoneyChanges(ownerId, [page], reason);
   return readSeoMoneyLoop(ownerId);

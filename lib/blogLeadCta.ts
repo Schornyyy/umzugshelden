@@ -1,5 +1,6 @@
 import type { BlogPage } from "@/types/blog/BlogPage";
 import type { CityServiceKey } from "@/types/city/CityServicePage";
+import { CITY_SERVICE_LABELS } from "@/lib/cityServiceSeo";
 
 /**
  * Anfrage-Elemente für Blogartikel: welche Leistung passt zum Artikel und mit
@@ -23,13 +24,6 @@ export type BlogLeadFocus = BlogLeadCtaTexts & {
   trackingSource: string;
 };
 
-const SERVICE_LABELS: Record<CityServiceKey, string> = {
-  umzugsservice: "Umzug",
-  entruempelung: "Entrümpelung",
-  anstricharbeiten: "Anstricharbeiten",
-  "moebel-service": "Möbelmontage",
-  "senior-umzug": "Seniorenumzug",
-};
 
 /** Themenwörter → Leistung (Reihenfolge = Vorrang). */
 const TOPIC_RULES: Array<[RegExp, CityServiceKey]> = [
@@ -101,7 +95,7 @@ export function blogLeadFocus(page: BlogPage): BlogLeadFocus {
   const custom = page.leadCta;
   return {
     serviceKey,
-    serviceLabel: SERVICE_LABELS[serviceKey],
+    serviceLabel: CITY_SERVICE_LABELS[serviceKey],
     cityName,
     source: `Blog: ${page.titel}`,
     trackingSource: `blog_${page.slug}`,

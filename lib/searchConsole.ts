@@ -49,6 +49,8 @@ export async function querySearchAnalytics(body: {
   endDate: string;
   dimensions: Array<"date" | "page" | "query">;
   rowLimit?: number;
+  /** Für das Blättern durch große Ergebnisse (höchstens 25.000 Zeilen je Abfrage). */
+  startRow?: number;
   pageEquals?: string;
 }): Promise<GscRow[]> {
   const token = await getGoogleAccessToken(SCOPE);
@@ -62,6 +64,7 @@ export async function querySearchAnalytics(body: {
         endDate: body.endDate,
         dimensions: body.dimensions,
         rowLimit: body.rowLimit ?? 1_000,
+        startRow: body.startRow ?? 0,
         dataState: "all",
         ...(body.pageEquals
           ? { dimensionFilterGroups: [{ filters: [{ dimension: "page", operator: "equals", expression: body.pageEquals }] }] }

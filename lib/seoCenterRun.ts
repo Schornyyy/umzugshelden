@@ -1,3 +1,5 @@
+import { DataForSeoBudgetError } from "@/lib/dataForSeoBudget";
+import type { ChangeContext, ChangeTrigger } from "@/types/seo/SeoHistory";
 import "server-only";
 
 import { FieldValue } from "firebase-admin/firestore";
@@ -44,6 +46,8 @@ type WorkItem = {
   scoreBefore?: number | null;
   busyUntil: number;
   attempts?: number;
+  /** Wer die Umsetzung angestoßen hat (steht an jeder Version). */
+  origin?: ChangeTrigger;
   /** In diesem Lauf bereits neu analysiert (bei forceAudit). */
   audited?: boolean;
 };
@@ -51,7 +55,7 @@ type WorkItem = {
 /** Fehlversuche je Seite: allgemein bzw. bei vorübergehenden Störungen der Dienste. */
 const MAX_ATTEMPTS = 3;
 const MAX_TRANSIENT_ATTEMPTS = 5;
-const PERMANENT_ERROR = /kein Keyword|nicht gefunden|liegt im Code|keine Pagebuilder/iu;
+const PERMANENT_ERROR = /kein Keyword|nicht gefunden|liegt im Code|keine Pagebuilder|Monatsbudget/iu;
 /** Langsame oder gestörte Dienste (DataForSEO, Gemini) – die Seite klappt meist beim nächsten Versuch. */
 const TRANSIENT_ERROR = /keine Antwort nach|Zeitlimit|Zeitüberschreitung|internal|temporar|try again|ausgelastet|HTTP (?:429|5\d\d)/iu;
 
@@ -101,13 +105,18 @@ export function serializeSeoRun(data: FirebaseFirestore.DocumentData): SeoCenter
   };
 }
 
-function newRunDocument(ownerId: string, pageIds: string[], mode: SeoRunMode, options: { forceAudit?: boolean; autopilotRunId?: string }) {
+type RunOptions = { forceAudit?: boolean; autopilotRunId?: string; origin?: ChangeTrigger };
+
+const originsFor = (pageIds: string[], origin: ChangeTrigger | undefined) => (origin ? Object.fromEntries(pageIds.map((id) => [id, origin])) : {});
+
+function newRunDocument(ownerId: string, pageIds: string[], mode: SeoRunMode, options: RunOptions) {
   return {
     ownerId,
     mode,
     // Umsetzung: jede Seite zuerst neu analysieren, auch wenn schon etwas umgesetzt wurde
     forceAudit: options.forceAudit ?? false,
     autopilotRunId: options.autopilotRunId ?? null,
+    origins: originsFor(pageIds, options.origin),
     status: "running",
     queue: pageIds,
     cursor: 0,
@@ -124,7 +133,7 @@ export async function startSeoRun(
   ownerId: string,
   pageIds: string[],
   mode: SeoRunMode = "audit",
-  options: { forceAudit?: boolean; autopilotRunId?: string } = {},
+  options: RunOptions = {},
 ) {
   await seoRunReference(ownerId).set(newRunDocument(ownerId, pageIds, mode, options));
 }
@@ -134,7 +143,7 @@ export async function startSeoRun(
  * angehängt (bereits wartende Seiten nicht doppelt), sonst startet ein neuer Lauf.
  * Analyse-Läufe und Läufe des Autopiloten werden nicht überschrieben.
  */
-export async function enqueueSeoApply(ownerId: string, pageIds: string[], options: { forceAudit?: boolean } = {}) {
+export async function enqueueSeoApply(ownerId: string, pageIds: string[], options: RunOptions = {}) {
   const reference = seoRunReference(ownerId);
   return getAdminDatabase().runTransaction(async (transaction) => {
     const data = (await transaction.get(reference)).data();
@@ -150,7 +159,8 @@ export async function enqueueSeoApply(ownerId: string, pageIds: string[], option
     const added = [...new Set(pageIds)].filter((id) => !waiting.has(id));
     // Neu analysieren gilt dann für alle noch offenen Seiten des Laufs (sonst würden bereits umgesetzte übersprungen)
     const upgrade = options.forceAudit && !data.forceAudit ? { forceAudit: true } : {};
-    if (added.length) transaction.update(reference, { queue: [...queue, ...added], ...upgrade });
+    const origins = { ...(data.origins ?? {}), ...originsFor(added, options.origin) };
+    if (added.length) transaction.update(reference, { queue: [...queue, ...added], origins, ...upgrade });
     return { started: false, added: added.length };
   });
 }
@@ -179,7 +189,8 @@ async function claimWork(reference: FirebaseFirestore.DocumentReference, deadlin
       .map(([key, item]) => [key, { ...item, busyUntil }]);
     let cursor = Number(data.cursor || 0);
     while (claimed.length < SEO_ITEMS_PER_STEP && cursor < queue.length) {
-      claimed.push([`i${cursor}`, { pageId: queue[cursor], path: queue[cursor], actions: [], busyUntil }]);
+      const origin: ChangeTrigger = data.origins?.[queue[cursor]] ?? (data.autopilotRunId ? "autopilot" : "seo-center");
+      claimed.push([`i${cursor}`, { pageId: queue[cursor], path: queue[cursor], actions: [], busyUntil, origin }]);
       cursor += 1;
     }
     if (!claimed.length) {
@@ -210,6 +221,10 @@ async function auditItem(ownerId: string, item: WorkItem, deadlineAt: number): P
   }
 }
 
+const ORIGIN_ACTORS: Partial<Record<ChangeTrigger, string>> = { autopilot: "SEO-Autopilot", "money-loop": "Money-Page-Automatik" };
+
+const changeContext = (origin: ChangeTrigger = "seo-center"): ChangeContext => ({ trigger: origin, actor: ORIGIN_ACTORS[origin] ?? "SEO-Center", reason: "" });
+
 /**
  * Umsetzungs-Lauf: je Schritt genau eine Aktion für die Seite
  * (Analyse → Title/Description → Umbau → Kontroll-Analyse), damit jeder
@@ -239,14 +254,14 @@ async function applyItem(ownerId: string, current: WorkItem, deadlineAt: number,
     const audit = await getSeoAudit(ownerId, page.lastAuditId!);
 
     if (!audit.metaAppliedAt && audit.report.recommendedTitle && audit.report.recommendedMetaDescription) {
-      await applySeoMeta(ownerId, audit.id);
+      await applySeoMeta(ownerId, audit.id, undefined, changeContext(item.origin));
       item.actions.push("Title & Description");
       return next("Title & Description übernommen");
     }
     if (!audit.contentAppliedAt) {
       try {
         // Seite gegen die Top 5 umbauen: Blöcke überarbeiten, entfernen, neu anlegen
-        const rewrite = await applySeoRewrite(ownerId, audit.id, Math.max(20_000, remainingApiTime(deadlineAt) - 4_000));
+        const rewrite = await applySeoRewrite(ownerId, audit.id, Math.max(20_000, remainingApiTime(deadlineAt) - 4_000), changeContext(item.origin));
         const label = `${rewrite.updated} überarbeitet, ${rewrite.added} neu, ${rewrite.removed} entfernt`;
         item.actions.push(`Blöcke: ${label}`);
         return next(`Seite umgebaut (${label})`);
@@ -344,8 +359,8 @@ export async function runRankTracking(ownerId: string, deadlineAt: number, optio
       await checkSeoPageRank(ownerId, page.id);
       checked += 1;
     } catch (error) {
-      // Zugang abgelehnt: restliche Prüfungen sparen
-      if (error instanceof DataForSeoAuthError) break;
+      // Zugang abgelehnt oder Budget erreicht: restliche Prüfungen sparen
+      if (error instanceof DataForSeoAuthError || error instanceof DataForSeoBudgetError) break;
       console.warn(`Rank check failed ${page.path}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }

@@ -2,7 +2,6 @@
 
 import {
   getSeoCenterOverview,
-  getSeoPerformanceAction,
   refreshSeoSiteSummary,
   setSeoPageKeyword,
   setSeoRunRunning,
@@ -11,7 +10,7 @@ import {
   syncSeoSitemap,
 } from "@/actions/seoCenterActions";
 import { getAdminIdToken } from "@/lib/adminIdToken";
-import type { SeoCenterPage, SeoCenterRun, SeoPageType, SeoPerformance, SeoSiteSummary } from "@/types/seo/SeoCenter";
+import type { SeoCenterPage, SeoCenterRun, SeoPageType, SeoSiteSummary } from "@/types/seo/SeoCenter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { driveWorkers } from "./driveWorkers";
 
@@ -37,24 +36,7 @@ export function useSeoCenter() {
   const [progress, setProgress] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [performance, setPerformance] = useState<SeoPerformance | null>(null);
-  const [performanceLoading, setPerformanceLoading] = useState(true);
   const stopRef = useRef(false);
-
-  const loadPerformance = useCallback(
-    async (force = false) => {
-      if (!ownerId) return;
-      setPerformanceLoading(true);
-      try {
-        const result = await getSeoPerformanceAction({ token: await getAdminIdToken(), ownerId, force });
-        if (result.success) setPerformance(result.data);
-        else setError(result.error);
-      } finally {
-        setPerformanceLoading(false);
-      }
-    },
-    [ownerId],
-  );
 
   const refresh = useCallback(async () => {
     if (!ownerId) return;
@@ -71,11 +53,10 @@ export function useSeoCenter() {
 
   useEffect(() => {
     void refresh().catch((caught) => setError(String(caught)));
-    void loadPerformance().catch((caught) => setError(String(caught)));
     return () => {
       stopRef.current = true;
     };
-  }, [loadPerformance, refresh]);
+  }, [refresh]);
 
   async function act<T extends ActionResponse>(label: string, action: (token: string) => Promise<T>, onSuccess?: (result: T) => void) {
     setBusy(label);
@@ -118,9 +99,6 @@ export function useSeoCenter() {
     pages,
     run,
     summary,
-    performance,
-    performanceLoading,
-    loadPerformance,
     loading,
     busy,
     driving,

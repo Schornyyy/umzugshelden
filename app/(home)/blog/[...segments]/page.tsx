@@ -20,10 +20,14 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { normalizeBlogPageSettings } from "@/lib/blogBuilder";
-import { blogLeadFocus, splitForCtas } from "@/lib/blogLeadCta";
+import { blogCategoryFromSegment, blogCategorySlug, decodeBlogSegments } from "@/lib/blogCategorySlug";
+import { blogLeadFocus, blogServiceKey, splitForCtas } from "@/lib/blogLeadCta";
+import { getCityImagePool } from "@/lib/cityImagePool";
+import { isPlaceholderImage, replacePlaceholderImages } from "@/lib/cityPageLayout";
 import { LEAD_FORM_ANCHOR } from "@/lib/leadContact";
 import { buildCityServiceRenderContext } from "@/lib/cityServiceRenderContext";
 import { cityServiceSearchPhrase } from "@/lib/cityServiceSeo";
+import { pageMetadata } from "@/lib/pageMetadata";
 import { articleGraph, collectionPageGraph } from "@/lib/structuredData";
 import { cities } from "@/statics/Lists";
 import { slugify } from "@/utils/slugify";
@@ -61,46 +65,39 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { segments } = await params;
+  const segments = decodeBlogSegments((await params).segments);
   const page = await getPublicBlogPageByPath(segments.join("/"));
   if (page) {
     const description = page.meta_description || page.description.slice(0, 155);
-    return {
+    const image = articleImage(page, await renderableServiceBlocks(page));
+    return pageMetadata({
+      path: `/blog/${page.path || `${page.mainCategory}/${page.subcategorySlug}/${page.slug}`}`,
       title: page.titel,
       description,
+      type: "article",
       keywords: page.keywords,
-      openGraph: {
-        title: page.titel,
-        description,
-        type: "article",
-        images: page.thumbnailUrl
-          ? [{ url: page.thumbnailUrl, alt: page.titel }]
-          : undefined,
-      },
-      twitter: {
-        card: "summary_large_image",
-        title: page.titel,
-        description,
-        images: page.thumbnailUrl ? [page.thumbnailUrl] : undefined,
-      },
-    };
+      image: image ? { url: image, alt: page.titel } : null,
+    });
   }
 
-  if (segments.length === 1) {
-    const info = MAIN_CATEGORY_INFO[segments[0] as AdminBlogMainCategory];
-    if (info) return { title: `${info.label} | Blog`, description: info.description };
+  const category = blogCategoryFromSegment(segments[0]);
+  if (category && segments.length === 1) {
+    const info = MAIN_CATEGORY_INFO[category];
+    return pageMetadata({
+      path: `/blog/${blogCategorySlug(category)}`,
+      title: `${info.label} – Ratgeber | Umzugshelden`,
+      description: `${info.description} – Ratgeber der Umzugshelden aus dem Kreis Olpe.`,
+    });
   }
 
-  if (segments.length === 2) {
-    const subcategory = await getPublicBlogSubcategory(
-      segments[1],
-      segments[0] as AdminBlogMainCategory,
-    );
-    if (subcategory?.mainCategory === segments[0]) {
-      return {
-        title: `${subcategory.name} | Blog`,
-        description: `Tipps, Wissen und Beiträge rund um ${subcategory.name}.`,
-      };
+  if (category && segments.length === 2) {
+    const subcategory = await getPublicBlogSubcategory(segments[1], category);
+    if (subcategory) {
+      return pageMetadata({
+        path: `/blog/${blogCategorySlug(category)}/${subcategory.slug}`,
+        title: `${subcategory.name} – Ratgeber | Umzugshelden`,
+        description: `Tipps und Wissen der Umzugshelden rund um ${subcategory.name} – Ratgeber für den Kreis Olpe und Umgebung.`,
+      });
     }
   }
 
@@ -127,10 +124,12 @@ function PageCard({ page }: { page: BlogPage }) {
 }
 
 async function LegacyOverview({ segments }: { segments: string[] }) {
+  const category = blogCategoryFromSegment(segments[0]);
+  if (!category) notFound();
+  const categoryPath = `/blog/${blogCategorySlug(category)}`;
+
   if (segments.length === 1) {
-    const category = segments[0] as AdminBlogMainCategory;
     const info = MAIN_CATEGORY_INFO[category];
-    if (!info) notFound();
     const subcategories = (await listPublicBlogSubcategories()).filter(
       (subcategory) => subcategory.mainCategory === category,
     );
@@ -138,17 +137,17 @@ async function LegacyOverview({ segments }: { segments: string[] }) {
       <main className='mx-auto max-w-5xl space-y-8 px-4 py-10'>
         <JsonLd
           graph={collectionPageGraph({
-            path: `/blog/${category}`,
+            path: categoryPath,
             name: info.label,
             description: info.description,
             breadcrumbs: [
               { name: "Startseite", path: "/" },
               { name: "Blog", path: "/blog" },
-              { name: info.label, path: `/blog/${category}` },
+              { name: info.label, path: categoryPath },
             ],
             items: subcategories.map((subcategory) => ({
               name: subcategory.name,
-              path: `/blog/${category}/${subcategory.slug}`,
+              path: `${categoryPath}/${subcategory.slug}`,
             })),
           })}
         />
@@ -161,7 +160,7 @@ async function LegacyOverview({ segments }: { segments: string[] }) {
           {subcategories.map((subcategory) => (
             <li key={subcategory.id} className='rounded-lg border bg-white p-4'>
               <h2 className='text-lg font-medium'>{subcategory.name}</h2>
-              <Link href={`/blog/${category}/${subcategory.slug}`} className='mt-3 inline-block text-sm text-green-700 hover:underline'>
+              <Link href={`${categoryPath}/${subcategory.slug}`} className='mt-3 inline-block text-sm text-green-700 hover:underline'>
                 Beiträge ansehen
               </Link>
             </li>
@@ -172,18 +171,14 @@ async function LegacyOverview({ segments }: { segments: string[] }) {
   }
 
   if (segments.length === 2) {
-    const subcategory = await getPublicBlogSubcategory(
-      segments[1],
-      segments[0] as AdminBlogMainCategory,
-    );
-    if (!subcategory || subcategory.mainCategory !== segments[0]) notFound();
+    const subcategory = await getPublicBlogSubcategory(segments[1], category);
+    if (!subcategory) notFound();
     const pages = (
       await listPublicBlogPagesBySubcategory(
         subcategory.slug,
         subcategory.mainCategory,
       )
     ).filter((page) => page.visible);
-    const categoryPath = `/blog/${segments[0]}`;
     const subcategoryPath = `${categoryPath}/${subcategory.slug}`;
     return (
       <main className='mx-auto max-w-5xl space-y-8 px-4 py-10'>
@@ -196,7 +191,7 @@ async function LegacyOverview({ segments }: { segments: string[] }) {
               { name: "Startseite", path: "/" },
               { name: "Blog", path: "/blog" },
               {
-                name: MAIN_CATEGORY_INFO[subcategory.mainCategory]?.label || segments[0],
+                name: MAIN_CATEGORY_INFO[category].label,
                 path: categoryPath,
               },
               { name: subcategory.name, path: subcategoryPath },
@@ -208,7 +203,7 @@ async function LegacyOverview({ segments }: { segments: string[] }) {
           })}
         />
         <nav className='text-xs text-slate-500'>
-          <Link href='/blog'>Blog</Link> / <Link href={`/blog/${segments[0]}`}>{segments[0]}</Link> / {subcategory.name}
+          <Link href='/blog'>Blog</Link> / <Link href={categoryPath}>{MAIN_CATEGORY_INFO[category].label}</Link> / {subcategory.name}
         </nav>
         <h1 className='text-3xl font-semibold'>{subcategory.name}</h1>
         {pages.length ? (
@@ -223,23 +218,36 @@ async function LegacyOverview({ segments }: { segments: string[] }) {
   notFound();
 }
 
+/** Inhaltsblöcke ohne Kontakt/CTA (die kommen einheitlich ans Ende), mit echten Fotos statt Platzhaltern. */
+async function renderableServiceBlocks(page: BlogPage): Promise<CityServiceBlock[] | undefined> {
+  const blocks = page.serviceBlocks?.filter((block) => block.type !== "cta" && block.type !== "contact");
+  if (!blocks?.length) return blocks;
+  const images = await getCityImagePool(
+    process.env.NEXT_PUBLIC_OWNERID?.trim() || "default",
+    page.cityName || "",
+    blogServiceKey(page),
+  );
+  return replacePlaceholderImages(blocks, images);
+}
+
 /** Vorschaubild oder erstes sichtbares Bild des Artikels – Google will ein Bild aus dem Inhalt. */
 function articleImage(
   page: BlogPage,
   serviceBlocks: readonly CityServiceBlock[] | undefined,
 ): string | undefined {
-  if (page.thumbnailUrl) return page.thumbnailUrl;
+  const real = (src: string | undefined) => (src?.trim() && !isPlaceholderImage(src) ? src : undefined);
+  if (real(page.thumbnailUrl)) return page.thumbnailUrl;
   if (serviceBlocks?.length) {
     for (const block of serviceBlocks) {
       if (!block.enabled) continue;
-      if ((block.type === "hero" || block.type === "imageText") && block.image.trim()) {
+      if ((block.type === "hero" || block.type === "imageText") && real(block.image)) {
         return block.image;
       }
     }
     return undefined;
   }
-  if (page.blocks?.length) return page.blocks.find((block) => block.imageUrl?.trim())?.imageUrl;
-  return page.sections?.find((section) => section.image?.trim())?.image;
+  if (page.blocks?.length) return page.blocks.map((block) => real(block.imageUrl)).find(Boolean);
+  return page.sections?.map((section) => real(section.image)).find(Boolean);
 }
 
 async function BlogPageView({ page }: { page: BlogPage }) {
@@ -248,9 +256,10 @@ async function BlogPageView({ page }: { page: BlogPage }) {
   const segments = path.split("/");
   const allPages = await listPublicBlogPages();
   const labels = new Map(allPages.map((item) => [item.path, item.titel]));
-  const categoryLabel = (segment: string, index: number) =>
-    (index === 0 ? MAIN_CATEGORY_INFO[segment as AdminBlogMainCategory]?.label : undefined) ||
-    segment.replaceAll("-", " ");
+  const categoryLabel = (segment: string, index: number) => {
+    const category = index === 0 ? blogCategoryFromSegment(segment) : undefined;
+    return (category && MAIN_CATEGORY_INFO[category].label) || segment.replaceAll("-", " ");
+  };
   const breadcrumbs = [
     { name: "Startseite", path: "/" },
     { name: "Blog", path: "/blog" },
@@ -272,10 +281,7 @@ async function BlogPageView({ page }: { page: BlogPage }) {
     serviceKey,
     primaryKeyword: page.keywords?.[0],
   });
-  // Kontakt kommt einheitlich als Rückruf-Formular am Artikelende (Ziel aller CTAs)
-  const renderedServiceBlocks = page.serviceBlocks?.filter(
-    (block) => block.type !== "cta" && block.type !== "contact",
-  );
+  const renderedServiceBlocks = await renderableServiceBlocks(page);
   const lead = blogLeadFocus(page);
   // Ratgeber mit Ortsbezug verweisen sichtbar auf die passende Leistungsseite vor Ort
   const localServiceCity = page.cityName ? cities.find((city) => city === page.cityName) : undefined;
@@ -318,7 +324,7 @@ async function BlogPageView({ page }: { page: BlogPage }) {
                       <span className='font-medium'>{page.titel}</span>
                     ) : (
                       <Link href={`/blog/${currentPath}`} className='hover:underline'>
-                        {labels.get(currentPath) || segment.replaceAll("-", " ")}
+                        {labels.get(currentPath) || categoryLabel(segment, index)}
                       </Link>
                     )}
                   </span>
@@ -449,7 +455,7 @@ async function BlogPageView({ page }: { page: BlogPage }) {
 }
 
 export default async function DynamicBlogPage({ params }: Props) {
-  const { segments } = await params;
+  const segments = decodeBlogSegments((await params).segments);
   const page = await getPublicBlogPageByPath(segments.join("/"));
   if (page) {
     return <BlogPageView page={page} />;

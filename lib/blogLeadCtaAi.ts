@@ -1,3 +1,4 @@
+import { writePage } from "@/lib/pageVersions";
 import "server-only";
 
 import { z } from "zod";
@@ -78,7 +79,10 @@ Antworte ausschließlich als JSON: {"headlines":[string],"popupTitle":string,"po
     buttonLabel: parsed.buttonLabel || fallback.buttonLabel,
     generatedAt: Date.now(),
   };
-  await reference.update({ leadCta });
+  await writePage(
+    { kind: "update", reference, data: { leadCta } },
+    { trigger: "admin", actor: "Anfrage-Texte (KI)", reason: "Anfrage-Popup und Zwischen-Aufrufe passend zum Artikel erzeugt" },
+  );
   return leadCta;
 }
 

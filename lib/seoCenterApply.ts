@@ -1,3 +1,5 @@
+import { writePage } from "@/lib/pageVersions";
+import type { ChangeContext } from "@/types/seo/SeoHistory";
 import "server-only";
 
 import { FieldValue } from "firebase-admin/firestore";
@@ -38,17 +40,25 @@ async function markApplied(audit: SeoCenterAudit, fixes: SeoFixType[], fields: R
   await getAdminDatabase().collection(SEO_PAGE_COLLECTION).doc(audit.pageId).update({ openIssues: open, updatedAt: now });
 }
 
+const DEFAULT_CONTEXT: ChangeContext = { trigger: "seo-center", actor: "SEO-Center", reason: "" };
+
+const contextFor = (context: ChangeContext | undefined, audit: SeoCenterAudit, what: string): ChangeContext => ({
+  ...(context ?? DEFAULT_CONTEXT),
+  reason: context?.reason || `${what} für „${audit.keyword}“`,
+});
+
 /** Übernimmt den empfohlenen Title und die Meta-Description. */
-export async function applySeoMeta(ownerId: string, auditId: string, override?: { title: string; description: string }) {
+export async function applySeoMeta(ownerId: string, auditId: string, override?: { title: string; description: string }, context?: ChangeContext) {
   const { audit, page, target } = await loadContext(ownerId, auditId);
   const title = override?.title.trim() || audit.report.recommendedTitle;
   const description = override?.description.trim() || audit.report.recommendedMetaDescription;
   const exists = (await target.reference.get()).exists;
-  if (!exists && target.baseFields) {
-    await target.reference.set({ ...target.baseFields, inheritTemplate: true, seo: { title, description }, updatedAt: Date.now() });
-  } else {
-    await target.reference.update({ ...target.metaFields(title, description), updatedAt: Date.now() });
-  }
+  await writePage(
+    !exists && target.baseFields
+      ? { kind: "set", reference: target.reference, data: { ...target.baseFields, inheritTemplate: true, seo: { title, description }, updatedAt: Date.now() } }
+      : { kind: "update", reference: target.reference, data: { ...target.metaFields(title, description), updatedAt: Date.now() } },
+    contextFor(context, audit, "Titel und Beschreibung verbessert"),
+  );
   await markApplied(audit, ["meta"], { metaAppliedAt: Date.now() });
   revalidateSafely(page.path);
   return { title, description };
@@ -121,7 +131,7 @@ function analysisBrief(audit: SeoCenterAudit) {
  * schwache Blöcke entfernen, fehlende Abschnitte neu anlegen – alles als gültige
  * Pagebuilder-Blöcke. Vorher wird das Dokument gesichert (Rückgängig möglich).
  */
-export async function applySeoRewrite(ownerId: string, auditId: string, timeoutMs = 50_000): Promise<SeoRewriteSummary> {
+export async function applySeoRewrite(ownerId: string, auditId: string, timeoutMs = 50_000, context?: ChangeContext): Promise<SeoRewriteSummary> {
   const { audit, page, target } = await loadContext(ownerId, auditId);
   const blocks = (await target.readBlocks()) ?? (page.pageType === "blog" ? [] : null);
   if (!blocks) throw new Error("Diese Seite hat keine Pagebuilder-Blöcke, die umgebaut werden können.");
@@ -186,8 +196,12 @@ Antworte ausschließlich als JSON:
     createdAt: Date.now(),
   });
   const fields = { ...target.blockFields(next), updatedAt: Date.now() };
-  if (!before.exists && target.baseFields) await target.reference.set({ ...target.baseFields, ...fields });
-  else await target.reference.update(fields);
+  await writePage(
+    !before.exists && target.baseFields
+      ? { kind: "set", reference: target.reference, data: { ...target.baseFields, ...fields } }
+      : { kind: "update", reference: target.reference, data: fields },
+    contextFor(context, audit, "Inhalt anhand der Top 5 umgebaut"),
+  );
 
   const count = (op: string) => result.changes.filter((change) => change.op === op).length;
   const summary: SeoRewriteSummary = {
@@ -212,13 +226,15 @@ export async function listRewriteBackupsSince(ownerId: string, since: number) {
 }
 
 /** Stellt die Seite auf den Stand vor der KI-Neustrukturierung zurück. */
-export async function undoSeoRewrite(ownerId: string, auditId: string) {
+export async function undoSeoRewrite(ownerId: string, auditId: string, actor = "SEO-Center") {
   const database = getAdminDatabase();
   const backup = await database.collection(REWRITE_BACKUP_COLLECTION).doc(auditId).get();
   if (!backup.exists || backup.get("ownerId") !== ownerId) throw new Error("Für diese Analyse gibt es kein Backup.");
   const reference = database.doc(String(backup.get("documentPath")));
-  if (backup.get("existed")) await reference.set(backup.get("data"));
-  else await reference.delete();
+  await writePage(
+    backup.get("existed") ? { kind: "set", reference, data: { ...backup.get("data"), updatedAt: Date.now() } } : { kind: "delete", reference },
+    { trigger: "zuruecksetzen", actor, reason: "KI-Umbau zurückgenommen" },
+  );
   const audit = await getSeoAudit(ownerId, auditId);
   await database.collection(SEO_AUDIT_COLLECTION).doc(auditId).update({
     contentAppliedAt: FieldValue.delete(),

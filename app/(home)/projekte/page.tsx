@@ -1,6 +1,6 @@
 import JsonLd from "@/components/JsonLd";
 import ProjectCard from "@/components/projects/ProjectCard";
-import { generationSiteUrl } from "@/lib/generationPagePolicy";
+import { pageMetadata } from "@/lib/pageMetadata";
 import { projectPath, toProjectCard } from "@/lib/projects";
 import { listPublishedProjects } from "@/lib/projectPublicData";
 import { collectionPageGraph } from "@/lib/structuredData";
@@ -10,12 +10,12 @@ import Link from "next/link";
 
 export const revalidate = 3600;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/projekte",
   title: "Unsere Projekte | Umzugshelden",
   description:
     "Einblicke in ausgewählte Projekte der Umzugshelden: Umzüge, Entrümpelungen, Möbelmontagen und Anstricharbeiten aus der Region.",
-  alternates: { canonical: `${generationSiteUrl()}/projekte` },
-};
+});
 
 export default async function ProjectsPage() {
   const projects = await listPublishedProjects();

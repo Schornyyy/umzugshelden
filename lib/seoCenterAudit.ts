@@ -1,3 +1,4 @@
+import { recordSerpSnapshot } from "@/lib/seoSerpHistory";
 import "server-only";
 
 import { randomUUID } from "node:crypto";
@@ -246,6 +247,7 @@ export async function checkSeoPageRank(ownerId: string, pageId: string) {
   const serp = await fetchOrganicSerp({ keyword: page.keyword, locationCoordinate: page.locationCoordinate });
   const now = Date.now();
   await reference.update({ rank: serp.ownRank, rankCheckedAt: now, rankHistory: nextRankHistory(page, serp.ownRank, now), updatedAt: now });
+  await recordSerpSnapshot(ownerId, page, serp, now);
   return { rank: serp.ownRank, cost: serp.cost };
 }
 
@@ -459,6 +461,7 @@ ${REPORT_JSON_FORMAT}`,
     createdAt: now,
   };
   await auditReference.set(JSON.parse(JSON.stringify(audit)));
+  await recordSerpSnapshot(ownerId, page, serp, now);
   await reference.update({
     lastAuditId: audit.id,
     lastAuditAt: now,

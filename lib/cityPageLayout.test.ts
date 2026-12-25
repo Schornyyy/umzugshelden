@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composeCityPageLayout } from "./cityPageLayout";
+import { composeCityPageLayout, replacePlaceholderImages } from "./cityPageLayout";
 import type { CityServiceBlock } from "@/types/city/CityServicePage";
 
 const longText = Array.from({ length: 60 }, (_, index) => `Wort${index}`).join(" ");
@@ -65,4 +65,51 @@ test("template blocks with a topic already covered by localized content are drop
   assert.ok(!ids.includes("tpl-price"), "Vorlagen-Kostenblock entfällt");
   assert.ok(ids.includes("tpl-unique"), "Vorlagen-Block ohne Doppelung bleibt");
   assert.ok(ids.includes("tpl-faq"), "FAQ wird nie entfernt");
+});
+
+test("replacePlaceholderImages swaps placeholders for real photos with their own alt text", () => {
+  const input: CityServiceBlock[] = [
+    { ...base, id: "h", type: "hero", title: "T", description: "D", image: "/images/image.png", imageAlt: "Alt", formTitle: "F", formText: "F" },
+    { ...base, id: "t", type: "imageText", heading: "X", paragraphs: ["t"], image: "/images/image.png", imageAlt: "Erfundenes Motiv", imagePosition: "left" },
+    { ...base, id: "k", type: "imageText", heading: "Y", paragraphs: ["t"], image: "/1.jpg", imageAlt: "Echt", imagePosition: "left" },
+    { ...base, id: "g", type: "gallery", heading: "G", columns: 3, aspectRatio: "landscape", images: [{ src: "/images/image.png", alt: "" }, { src: "/5.jpg", alt: "" }] },
+  ];
+  const output = replacePlaceholderImages(input, images);
+  const [hero, text, kept, gallery] = output;
+  assert.ok(hero.type === "hero" && hero.image === "/2.jpg" && hero.imageAlt === "Bild /2.jpg");
+  assert.ok(text.type === "imageText" && text.image === "/3.jpg" && text.imageAlt === "Bild /3.jpg");
+  assert.ok(kept.type === "imageText" && kept.image === "/1.jpg" && kept.imageAlt === "Echt");
+  assert.ok(gallery.type === "gallery" && gallery.images.length === 1 && gallery.images[0].src === "/5.jpg");
+});
+
+test("generic gallery alt texts get the true photo description, manual ones stay", () => {
+  const gallery: CityServiceBlock = {
+    ...base,
+    id: "g",
+    type: "gallery",
+    heading: "G",
+    columns: 3,
+    aspectRatio: "landscape",
+    images: [
+      { src: "/1.jpg", alt: "Umzugshelden in Olpe – Einblick 1" },
+      { src: "/2.jpg", alt: "Treppenhaus beim Umzug" },
+      { src: "/9.jpg", alt: "Umzugshelden in Olpe – Einblick 3" },
+    ],
+  };
+  const output = composeCityPageLayout([gallery], { images, cityName: "Olpe", serviceLabel: "Umzug", aboutImage: { src: "/team.jpg", alt: "Team" } });
+  const block = output.find((item) => item.id === "g");
+  assert.ok(block?.type === "gallery");
+  assert.deepEqual(block.images.map((image) => image.alt), ["Bild /1.jpg", "Treppenhaus beim Umzug", "Umzugshelden in Olpe – Einblick 3"]);
+});
+
+test("stored alt texts on photos from other towns are replaced by the neutral pool description", () => {
+  const regional = [{ src: "/burbach.jpg", alt: "Entrümpelung – Projekt der Umzugshelden aus der Region", regional: true }, ...images];
+  const hero: CityServiceBlock = { ...base, id: "hero", type: "hero", title: "T", description: "D", image: "/burbach.jpg", imageAlt: "Team beim Umzug in Olpe", formTitle: "F", formText: "F" };
+  const own: CityServiceBlock = { ...base, id: "own", type: "imageText", heading: "X", paragraphs: ["t"], image: "/1.jpg", imageAlt: "Unser Team in Olpe", imagePosition: "left" };
+  const output = composeCityPageLayout([hero, own], { images: regional, cityName: "Olpe", serviceLabel: "Umzug", aboutImage: { src: "/team.jpg", alt: "Team" } });
+  const byId = new Map(output.map((block) => [block.id, block]));
+  const heroOut = byId.get("hero");
+  const ownOut = byId.get("own");
+  assert.ok(heroOut?.type === "hero" && heroOut.imageAlt === "Entrümpelung – Projekt der Umzugshelden aus der Region");
+  assert.ok(ownOut?.type === "imageText" && ownOut.imageAlt === "Unser Team in Olpe");
 });

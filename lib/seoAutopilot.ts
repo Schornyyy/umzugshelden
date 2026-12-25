@@ -513,7 +513,7 @@ async function publishProposals(ownerId: string, run: FirebaseFirestore.Document
       continue;
     }
     try {
-      const result = await decideBlogProposal({ ownerId, proposalId: proposal.id, action: "accept" });
+      const result = await decideBlogProposal({ ownerId, proposalId: proposal.id, action: "accept", trigger: "autopilot" });
       published += 1;
       entries.push(entry("content", "change", `Ratgeber veröffentlicht: „${title}“`, { path: result.publishedPath ? `/blog/${result.publishedPath}` : undefined }));
     } catch (error) {
@@ -726,7 +726,7 @@ export async function runSeoPlanItem(ownerId: string, item: SeoPlanItem) {
     if (group.decision.appliedAt) throw new Error("Bereits übernommen.");
     for (const change of group.decision.changes) await updateSeoPageKeyword(ownerId, change.pageId, change.newKeyword, "manual");
     const ids = [...group.decision.changes.map((change) => change.pageId), byPath.get(group.decision.primaryPath)?.id ?? ""].filter((id) => id && pages.find((page) => page.id === id)?.editable);
-    if (ids.length) await enqueueSeoApply(ownerId, ids, { forceAudit: true });
+    if (ids.length) await enqueueSeoApply(ownerId, ids, { forceAudit: true, origin: "autopilot" });
     group.decision.appliedAt = now;
     logEntries = group.decision.changes.map((change) =>
       entry("cannibalization", "change", `Von Hand: ${change.path} zielt jetzt auf „${change.newKeyword}“ statt „${change.oldKeyword}“.`, { path: change.path, pageId: change.pageId }),
@@ -735,7 +735,7 @@ export async function runSeoPlanItem(ownerId: string, item: SeoPlanItem) {
   } else if (item.kind === "improve") {
     const candidate = plan.improve.find((entry) => entry.pageId === item.key);
     if (!candidate) throw new Error("Seite nicht im Plan.");
-    const { added } = await enqueueSeoApply(ownerId, [candidate.pageId], { forceAudit: true });
+    const { added } = await enqueueSeoApply(ownerId, [candidate.pageId], { forceAudit: true, origin: "autopilot" });
     candidate.queuedAt = now;
     message = added ? `${candidate.path} wird überarbeitet.` : `${candidate.path} ist bereits eingereiht.`;
   } else {
@@ -751,7 +751,7 @@ export async function runSeoPlanItem(ownerId: string, item: SeoPlanItem) {
     } else {
       const page = gap.existingPath ? byPath.get(gap.existingPath) : undefined;
       if (!page?.editable) throw new Error("Für diese Anfrage gibt es weder einen Ratgeber-Vorschlag noch eine änderbare Seite.");
-      await enqueueSeoApply(ownerId, [page.id], { forceAudit: true });
+      await enqueueSeoApply(ownerId, [page.id], { forceAudit: true, origin: "autopilot" });
       message = `${page.path} wird für „${gap.query}“ überarbeitet.`;
     }
     gap.queuedAt = now;

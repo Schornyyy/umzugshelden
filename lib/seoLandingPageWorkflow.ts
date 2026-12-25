@@ -1,3 +1,4 @@
+import { writePages, type PageWrite } from "@/lib/pageVersions";
 import "server-only";
 
 import { FieldValue } from "firebase-admin/firestore";
@@ -562,7 +563,7 @@ async function runCities({ reference, campaign, deadlineAt }: StepContext): Prom
   );
 
   const database = getAdminDatabase();
-  const writeBatch = database.batch();
+  const writes: PageWrite[] = [];
   const now = Date.now();
   const doneCities: string[] = [];
   const warnings: string[] = [];
@@ -574,14 +575,14 @@ async function runCities({ reference, campaign, deadlineAt }: StepContext): Prom
     const pageReference = database
       .collection(SEO_LANDING_PAGE_COLLECTION)
       .doc(seoLandingPageId(campaign.keywordSlug, result.value.citySlug));
-    writeBatch.set(pageReference, { ...result.value.page, createdAt: now, updatedAt: now });
+    writes.push({ kind: "set", reference: pageReference, data: { ...result.value.page, createdAt: now, updatedAt: now } });
     doneCities.push(batch[index]);
     warnings.push(...result.value.warnings);
   });
   if (!doneCities.length) {
     throw new Error(`Die Städte ${batch.join(", ")} konnten nicht erstellt werden.`);
   }
-  await writeBatch.commit();
+  await writePages(writes, { trigger: "admin", actor: "Landingpage-Kampagne", reason: `Stadt-Landingpages zu „${campaign.keyword}“ erstellt` });
 
   const progress = await database.runTransaction(async (transaction) => {
     const current = await transaction.get(reference);

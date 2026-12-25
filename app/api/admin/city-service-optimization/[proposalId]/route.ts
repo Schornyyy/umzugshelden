@@ -1,3 +1,4 @@
+import { stagePageWrite } from "@/lib/pageVersions";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -134,7 +135,7 @@ export async function PUT(
             "Die Seite wurde nach Erstellung dieses Vorschlags geändert. Bitte den Vorschlag ablehnen und später neu erzeugen.",
           );
         }
-        transaction.set(pageReference, {
+        stagePageWrite(transaction, { kind: "set", reference: pageReference, data: {
           ...current,
           id: stateId,
           ownerId: input.ownerId,
@@ -150,6 +151,10 @@ export async function PUT(
           createdAt:
             typeof current.createdAt === "number" ? current.createdAt : now,
           updatedAt: now,
+        } }, currentPage.data() ?? null, {
+          trigger: proposal.source === "cron" ? "optimierung-cron" : "admin",
+          actor: proposal.source === "cron" ? "Optimierungs-Cron (im Admin freigegeben)" : "Admin (Optimierungsvorschlag)",
+          reason: "Optimierungsvorschlag übernommen",
         });
       }
 

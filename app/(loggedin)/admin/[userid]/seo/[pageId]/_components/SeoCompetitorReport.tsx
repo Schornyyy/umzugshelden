@@ -223,7 +223,7 @@ export default function SeoCompetitorReport({ audit }: { audit: SeoCenterAudit }
         </Card>
       )}
 
-      <div className='grid gap-4 lg:grid-cols-2'>
+      <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
         <Card title='Termanalyse (WDF)' subtitle='Begriffe, die die Mehrheit der Top-Seiten verwendet – und wie stark wir sie nutzen'>
           <TermTable terms={competitorAnalysis.terms} total={competitorAnalysis.competitors.length} />
         </Card>

@@ -1,26 +1,13 @@
-import { Metadata } from "next";
+import type { Metadata } from "next";
 
-export const metadata: Metadata = {
+import { pageMetadata } from "@/lib/pageMetadata";
+
+export const metadata: Metadata = pageMetadata({
+  path: "/datenschutz",
   title: "Datenschutzerklärung | Umzugshelden",
   description:
-    "Datenschutzerklärung von Umzugshelden. Informationen zur Erhebung, Verarbeitung und Nutzung Ihrer Daten – DSGVO-konform und transparent.",
-  keywords:
-    "Datenschutz, DSGVO, Datenschutzerklärung, Umzugshelden, Datenverarbeitung, Privatsphäre",
-  authors: [{ name: "Umzugshelden" }],
-  robots: "index, follow",
-  openGraph: {
-    title: "Datenschutzerklärung | Umzugshelden",
-    description:
-      "Datenschutzerklärung von Umzugshelden. Transparente und DSGVO-konforme Angaben zur Verarbeitung personenbezogener Daten.",
-    url: "https://www.umzugshelden.io/datenschutz",
-    siteName: "Umzugshelden",
-    locale: "de_DE",
-    type: "website",
-  },
-  twitter: {
-    card: "summary",
-  },
-};
+    "Datenschutzerklärung der Umzugshelden: welche Daten wir erheben, wofür wir sie verarbeiten und welche Rechte Sie nach der DSGVO haben.",
+});
 
 export default function DatenschutzLayout({
   children,

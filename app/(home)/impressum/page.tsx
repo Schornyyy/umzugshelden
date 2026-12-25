@@ -1,5 +1,14 @@
 import React from "react";
 
+import { pageMetadata } from "@/lib/pageMetadata";
+
+export const metadata = pageMetadata({
+  path: "/impressum",
+  title: "Impressum | Umzugshelden",
+  description:
+    "Impressum der Umzugshelden: Inhaber Muhammed Ali Güngör, In der Trift 1, 57489 Drolshagen – Kontakt und Angaben gemäß § 5 TMG.",
+});
+
 const Impressum = () => {
   return (
     <div className='max-w-4xl mx-auto p-6 bg-white shadow-md rounded-lg'>

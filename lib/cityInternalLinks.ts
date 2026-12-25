@@ -1,3 +1,5 @@
+import { isContentPath } from "@/lib/contentPages";
+import { writePages } from "@/lib/pageVersions";
 import "server-only";
 
 import { revalidatePath } from "next/cache";
@@ -192,9 +194,14 @@ export async function cleanCityContentLinks(ownerId: string, options: { dryRun?:
   }
 
   if (!options.dryRun) {
-    for (let offset = 0; offset < writes.length; offset += 400) {
+    await writePages(
+      writes.filter((write) => isContentPath(write.reference.path)).map((write) => ({ kind: "update" as const, reference: write.reference, data: write.data })),
+      { trigger: "admin", actor: "Admin (Link-Bereinigung)", reason: "Links auf nicht vorhandene Seiten entfernt" },
+    );
+    const proposalWrites = writes.filter((write) => !isContentPath(write.reference.path));
+    for (let offset = 0; offset < proposalWrites.length; offset += 400) {
       const batch = database.batch();
-      writes.slice(offset, offset + 400).forEach((write) => batch.update(write.reference, write.data));
+      proposalWrites.slice(offset, offset + 400).forEach((write) => batch.update(write.reference, write.data));
       await batch.commit();
     }
     // Stadtseiten sind statisch gecacht: alle neu erzeugen lassen

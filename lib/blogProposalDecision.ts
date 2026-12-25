@@ -1,3 +1,5 @@
+import { stagePageWrite } from "@/lib/pageVersions";
+import type { ChangeContext } from "@/types/seo/SeoHistory";
 import "server-only";
 
 import { revalidatePath } from "next/cache";
@@ -14,7 +16,12 @@ const KEYWORD_REGISTRY_COLLECTION = "blogKeywordRegistry";
  * Übernimmt oder verwirft einen Blogvorschlag (Admin-Freigabe und Autopilot).
  * Übernehmen veröffentlicht den Artikel bzw. ersetzt den optimierten Artikel.
  */
-export async function decideBlogProposal(input: { ownerId: string; proposalId: string; action: "accept" | "reject" }) {
+export async function decideBlogProposal(input: { ownerId: string; proposalId: string; action: "accept" | "reject"; trigger?: "admin" | "autopilot" }) {
+  const change: ChangeContext = {
+    trigger: input.trigger ?? "admin",
+    actor: input.trigger === "autopilot" ? "SEO-Autopilot" : "Admin (Ratgeber-Freigabe)",
+    reason: "Ratgeber-Vorschlag übernommen",
+  };
   const proposalId = input.proposalId;
   const database = getAdminDatabase();
   const proposalReference = database
@@ -101,8 +108,7 @@ export async function decideBlogProposal(input: { ownerId: string; proposalId: s
         }
         publishedBlogId = pageReference.id;
         publishedPath = String(current.path || "");
-        transaction.set(
-          pageReference,
+        stagePageWrite(transaction, { kind: "set", reference: pageReference, merge: true, data:
           {
             titel: draft.title,
             description: draft.description,
@@ -116,9 +122,7 @@ export async function decideBlogProposal(input: { ownerId: string; proposalId: s
             cityName: draft.cityName,
             lastOptimizedAt: now,
             updatedAt: now,
-          },
-          { merge: true },
-        );
+          } }, current, change);
       } else {
         publishedPath = `${draft.mainCategory}/${draft.subcategorySlug}/${draft.slug}`;
         const duplicate = await transaction.get(
@@ -132,7 +136,7 @@ export async function decideBlogProposal(input: { ownerId: string; proposalId: s
         }
         const pageReference = database.collection(BLOG_COLLECTION).doc();
         publishedBlogId = pageReference.id;
-        transaction.create(pageReference, {
+        stagePageWrite(transaction, { kind: "create", reference: pageReference, data: {
           titel: draft.title,
           slug: draft.slug,
           path: publishedPath,
@@ -155,7 +159,7 @@ export async function decideBlogProposal(input: { ownerId: string; proposalId: s
           visible: true,
           createdAt: now,
           updatedAt: now,
-        });
+        } }, null, change);
       }
       transaction.set(keywordReference, {
         keyword: primaryKeyword,

@@ -1,0 +1,324 @@
+{
+  "actions/applicationActions.ts": {
+    "getAdminDatabase().collection(APPLICATION_COLLECTION).doc(application.id).set": 1,
+    "getAdminDatabase().collection(APPLICATION_COLLECTION).doc(id).update": 3,
+    "getAdminDatabase().collection(APPLICATION_COLLECTION).doc(id).delete": 1
+  },
+  "actions/b2bResearchActions.ts": {
+    "reference.set": 1,
+    "reference.update": 2
+  },
+  "actions/blogSubcategoryActions.ts": {
+    "col.add": 1,
+    "ref.delete": 1,
+    "ref.update": 1
+  },
+  "actions/cityActions/customerCityAction.tsx": {
+    "ref.update": 1,
+    "ref.set": 1,
+    "colRef.add": 1,
+    "getAdminDatabase().collection(CITY_PAGES_COLLECTION).doc(id).update": 1,
+    "getAdminDatabase().collection(CITY_PAGES_COLLECTION).doc(id).delete": 1
+  },
+  "actions/cityLocalizationActions.ts": {
+    "getAdminDatabase().collection(CITY_LOCALIZATION_SETTINGS_COLLECTION).doc(parsed.ownerId).set": 1,
+    "reference.set": 1,
+    "reference.update": 1
+  },
+  "actions/jobActions.ts": {
+    "getAdminDatabase().collection(JOB_COLLECTION).doc(job.id).set": 1,
+    "getAdminDatabase().collection(JOB_COLLECTION).doc(jobId).delete": 1,
+    "getAdminDatabase().collection(JOB_COLLECTION).doc(newJob.id).update": 1
+  },
+  "actions/referenceActions.ts": {
+    "getAdminDatabase().collection(REFERENCES_COLLECTION).add": 1,
+    "getAdminDatabase().collection(REFERENCES_COLLECTION).doc(id).set": 1,
+    "getAdminDatabase().collection(REFERENCES_COLLECTION).doc(id).delete": 1,
+    "snaps.docs[0].ref.set": 1,
+    "collection.add": 1
+  },
+  "actions/requestsActions.ts": {
+    "batch.set": 2,
+    "getAdminDatabase().collection(REQUEST_COLLECTION).doc(requestId).update": 2,
+    "getAdminDatabase().collection(REQUEST_COLLECTION).doc(requestId).delete": 1
+  },
+  "actions/seoCenterActions.ts": {
+    "reference.update": 1
+  },
+  "actions/seoLandingPageActions.ts": {
+    "reference.update": 2,
+    "reference.delete": 1
+  },
+  "actions/userActions.ts": {
+    "getAdminDatabase().collection(USERS_COLLECTION).add": 1,
+    "getAdminDatabase().collection(USERS_COLLECTION).doc(id).set": 1,
+    "getAdminDatabase().collection(USERS_COLLECTION).doc(id).delete": 1
+  },
+  "app/(loggedin)/admin/[userid]/b2b/crm/B2bCrm.tsx": {
+    "doc(database,LEAD_COLLECTION,selectedLead.id).updateDoc": 1
+  },
+  "app/(loggedin)/admin/[userid]/crm/CrmDashboard.tsx": {
+    "doc(database,CRM_COLLECTION,customer.id).setDoc": 1,
+    "doc(database,CRM_COLLECTION,draft.id).updateDoc": 8,
+    "doc(database,OFFER_COLLECTION,ownerId).setDoc": 1,
+    "doc(database,CRM_COLLECTION,draft.id).deleteDoc": 1
+  },
+  "app/(loggedin)/admin/[userid]/crm/calculator/clearance/pricing/ClearancePricingEditor.tsx": {
+    "doc(database,STORAGE_COLLECTION,ownerId).setDoc": 1
+  },
+  "app/(loggedin)/admin/[userid]/crm/calculator/furniture-assembly/pricing/FurnitureAssemblyPricingEditor.tsx": {
+    "doc(database,STORAGE_COLLECTION,ownerId).setDoc": 1
+  },
+  "app/(loggedin)/admin/[userid]/crm/calculator/packing/pricing/PackingPricingEditor.tsx": {
+    "doc(database,STORAGE_COLLECTION,ownerId).setDoc": 1
+  },
+  "app/(loggedin)/admin/[userid]/crm/calculator/pricing/PricingSettingsEditor.tsx": {
+    "doc(database,STORAGE_COLLECTION,ownerId).setDoc": 1
+  },
+  "app/(loggedin)/admin/[userid]/crm/invoices/InvoiceManager.tsx": {
+    "doc(database,CRM_INVOICE_SETTINGS,ownerId).setDoc": 1,
+    "transaction.set": 2,
+    "doc(database,INVOICE_COLLECTION,nextInvoice.id).setDoc": 3,
+    "doc(database,INVOICE_COLLECTION,savedInvoice.id).deleteDoc": 1,
+    "doc(database,INVOICE_COLLECTION,cancelledInvoice.id).setDoc": 1,
+    "doc(database,INVOICE_COLLECTION,sentInvoice.id).setDoc": 1
+  },
+  "app/(loggedin)/admin/[userid]/crm/protocols/HandoverProtocolManager.tsx": {
+    "transaction.set": 1
+  },
+  "app/(loggedin)/admin/[userid]/material-preisliste/page.tsx": {
+    "doc(database,storageCollection,companyId).setDoc": 1
+  },
+  "app/(loggedin)/admin/[userid]/offer/OfferPlanner.tsx": {
+    "doc(database,storageCollection,companyId).setDoc": 1
+  },
+  "app/api/admin/b2b/email/route.ts": {
+    "batch.set": 1,
+    "batch.update": 1
+  },
+  "app/api/admin/city-service-optimization/[proposalId]/route.ts": {
+    "transaction.update": 1,
+    "transaction.set": 1
+  },
+  "app/api/admin/generate-blog/route.ts": {
+    "batch.create": 2,
+    "transaction.set": 3,
+    "workflowReference.update": 20,
+    "transaction.create": 1,
+    "transaction.update": 1
+  },
+  "app/api/admin/generate-city-service-page/route.ts": {
+    "transaction.create": 1,
+    "transaction.set": 2,
+    "jobReference.create": 1,
+    "jobReference.update": 7
+  },
+  "app/api/admin/knowledge/chats/[chatId]/messages/route.ts": {
+    "batch.create": 1,
+    "batch.update": 1,
+    "responseBatch.create": 1,
+    "responseBatch.update": 1
+  },
+  "app/api/admin/knowledge/chats/[chatId]/route.ts": {
+    "reference.set": 1,
+    "batch.delete": 1,
+    "reference.delete": 1
+  },
+  "app/api/admin/knowledge/chats/route.ts": {
+    "reference.create": 1
+  },
+  "app/api/admin/knowledge/company/route.ts": {
+    "reference.create": 1
+  },
+  "app/api/admin/knowledge/creators/route.ts": {
+    "reference.create": 1
+  },
+  "app/api/admin/knowledge/sources/route.ts": {
+    "sourceReference.create": 1,
+    "sourceReference.set": 2
+  },
+  "app/api/admin/seo-analysis/route.ts": {
+    "getAdminDatabase().collection(\"seoAnalyses\").add": 1
+  },
+  "app/api/crm/handover/share/route.ts": {
+    "transaction.set": 2
+  },
+  "app/api/crm/push-subscriptions/route.ts": {
+    "batch.set": 1,
+    "batch.delete": 1
+  },
+  "app/api/crm/request-review/route.ts": {
+    "customerReference.update": 1
+  },
+  "app/api/cron/crm-appointment-reminders/route.ts": {
+    "batch.delete": 1,
+    "customerDocument.ref.update": 1
+  },
+  "app/api/cron/optimize-blogs/route.ts": {
+    "workflow.ref.set": 3
+  },
+  "app/api/cron/optimize-city-services/route.ts": {
+    "stateReference.set": 5,
+    "failureContext.reference.set": 1,
+    "batch.set": 1
+  },
+  "app/api/email/track/click/route.ts": {
+    "contract.collection('events').add": 1,
+    "statsRef.set": 1,
+    "statsRef.update": 1
+  },
+  "app/api/email/track/open/route.ts": {
+    "contract.collection('events').add": 1,
+    "statsRef.set": 1,
+    "statsRef.update": 1
+  },
+  "app/api/handover/[token]/pdf/route.ts": {
+    "batch.update": 2
+  },
+  "app/api/handover/[token]/route.ts": {
+    "transaction.set": 1,
+    "transaction.update": 1
+  },
+  "app/api/page-builder/landingpages/route.ts": {
+    "reference.create": 1
+  },
+  "app/api/page-builder/reviews/route.ts": {
+    "settingsDocument().set": 1
+  },
+  "customHooks/useMediathek.ts": {
+    "collection(database,COL).addDoc": 1,
+    "doc(database,COL,id).updateDoc": 1,
+    "doc(database,COL,id).deleteDoc": 1
+  },
+  "lib/b2bLeadStore.ts": {
+    "reference.set": 1
+  },
+  "lib/b2bN8nResearch.ts": {
+    "reference.update": 3
+  },
+  "lib/blogProposalDecision.ts": {
+    "transaction.set": 1,
+    "transaction.delete": 1,
+    "transaction.update": 1
+  },
+  "lib/blogWorkflowPlanning.ts": {
+    "reference.create": 1,
+    "transaction.set": 1,
+    "transaction.create": 1
+  },
+  "lib/cityInternalLinks.ts": {
+    "batch.update": 1
+  },
+  "lib/cityLocalization.ts": {
+    "reference.update": 3
+  },
+  "lib/companyKnowledgeIndexer.ts": {
+    "job.update": 5
+  },
+  "lib/crmAppointmentStore.ts": {
+    "doc(database,CRM_APPOINTMENT_TEMPLATE_COLLECTION,ownerId).setDoc": 1,
+    "transaction.update": 4,
+    "transaction.set": 3,
+    "transaction.delete": 1
+  },
+  "lib/dataForSeoBudget.ts": {
+    "settingsReference(ownerId).set": 1,
+    "usageReference(ownerId,monthKey()).set": 1
+  },
+  "lib/mcp/oauth.ts": {
+    "transaction.set": 1,
+    "getAdminDatabase().collection(MCP_CLIENT_COLLECTION).doc(client.clientId).set": 1
+  },
+  "lib/mcp/tools.ts": {
+    "reference.set": 2,
+    "reference.update": 2,
+    "reference.delete": 1
+  },
+  "lib/runLock.ts": {
+    "transaction.update": 1
+  },
+  "lib/seoAutopilot.ts": {
+    "reference.set": 2,
+    "reference.update": 14,
+    "seoRun.update": 1,
+    "seoAutopilotReference(ownerId).update": 9,
+    "transaction.update": 1,
+    "proposal.ref.update": 2,
+    "document.ref.update": 1,
+    "seoRunReference(ownerId).update": 1
+  },
+  "lib/seoCenterApply.ts": {
+    "getAdminDatabase().collection(SEO_AUDIT_COLLECTION).doc(audit.id).update": 1,
+    "getAdminDatabase().collection(SEO_PAGE_COLLECTION).doc(audit.pageId).update": 1,
+    "database.collection(REWRITE_BACKUP_COLLECTION).doc(audit.id).set": 1,
+    "database.collection(SEO_AUDIT_COLLECTION).doc(auditId).update": 1
+  },
+  "lib/seoCenterAudit.ts": {
+    "reference.update": 2,
+    "auditReference.set": 1
+  },
+  "lib/seoCenterKeywords.ts": {
+    "reference.set": 1
+  },
+  "lib/seoCenterPages.ts": {
+    "batch.set": 2
+  },
+  "lib/seoCenterPerformance.ts": {
+    "batch.update": 1,
+    "reference.set": 1
+  },
+  "lib/seoCenterRun.ts": {
+    "seoRunReference(ownerId).set": 1,
+    "transaction.set": 1,
+    "transaction.update": 3,
+    "getAdminDatabase().collection(SEO_AUDIT_COLLECTION).doc(audit.id).update": 1,
+    "reference.update": 2,
+    "getAdminDatabase().collection(SITE_COLLECTION).doc(ownerId).set": 1
+  },
+  "lib/seoEvents.ts": {
+    "batch.set": 1
+  },
+  "lib/seoGscArchive.ts": {
+    "batch.set": 1,
+    "batch.delete": 1,
+    "statusReference(ownerId).set": 1
+  },
+  "lib/seoHistoryAnalysis.ts": {
+    "batch.update": 1,
+    "batch.set": 1,
+    "analysisReference(ownerId,\"overview\").set": 1,
+    "analysisReference(ownerId,pageId).set": 1,
+    "analysisReference(ownerId,\"tasks\").set": 1
+  },
+  "lib/seoHistoryStep.ts": {
+    "transaction.set": 1,
+    "reference(ownerId).set": 1
+  },
+  "lib/seoIndexStatus.ts": {
+    "getAdminDatabase().collection(SEO_PAGE_COLLECTION).doc(page.id).update": 1
+  },
+  "lib/seoKeywordResearch.ts": {
+    "reference(ownerId).set": 2
+  },
+  "lib/seoLandingPageServer.ts": {
+    "seoLandingCampaignReference(keywordSlug).create": 1
+  },
+  "lib/seoLandingPageWorkflow.ts": {
+    "transaction.update": 2,
+    "reference.update": 9
+  },
+  "lib/seoMapsProfile.ts": {
+    "reference.set": 1
+  },
+  "lib/seoMoneyLoop.ts": {
+    "seoMoneyLoopReference(ownerId).set": 4,
+    "transaction.set": 1
+  },
+  "lib/seoPageKeywords.ts": {
+    "reference(ownerId,key).set": 1,
+    "reference(ownerId,\"assignments\").set": 1
+  },
+  "lib/seoSerpHistory.ts": {
+    "reference(history.ownerId,history.pageId).set": 1
+  }
+}

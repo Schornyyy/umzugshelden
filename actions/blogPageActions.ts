@@ -1,11 +1,13 @@
 "use server";
 
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
-import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { generateBlogLeadCta } from "@/lib/blogLeadCtaAi";
 import { z } from "zod";
 import { cacheManager } from "@/lib/cache";
+import { cacheKeyByPath, cacheKeyBySlug, cacheKeyListBySub, invalidateBlogCaches as invalidateCaches, revalidateBlogRoutes } from "@/lib/blogCache";
+import { writePage, writePages } from "@/lib/pageVersions";
+import type { ChangeContext } from "@/types/seo/SeoHistory";
 import type {
   BlogPage,
   BlogPageBlock,
@@ -23,14 +25,7 @@ import { normalizeBlogKeyword } from "@/lib/blogKeywords";
 
 const COLLECTION = "blogPages_umzugshelden";
 
-// cache key helpers (local, to avoid editing central enum for now)
-const cacheKeyBySlug = (subcategorySlug: string, slug: string) => `BLOG_PAGE_${subcategorySlug}_${slug}`;
-const cacheKeyListBySub = (
-  subcategorySlug: string,
-  mainCategory?: AdminBlogMainCategory,
-) =>
-  `BLOG_PAGES_LIST_${mainCategory || "all"}_${subcategorySlug}`;
-const cacheKeyByPath = (path: string) => `BLOG_PAGE_PATH_${path}`;
+const editorChange = (reason: string): ChangeContext => ({ trigger: "admin", actor: "Admin (Ratgeber-Editor)", reason });
 
 // Zod schemas
 const sectionSchema = z.object({
@@ -272,27 +267,6 @@ function removeUndefinedDeep<T>(value: T): T {
   return value;
 }
 
-function invalidateCaches(subcategorySlug: string, slug?: string, path?: string) {
-  try {
-    cacheManager.delete(cacheKeyListBySub(subcategorySlug));
-    cacheManager.delete(cacheKeyListBySub(subcategorySlug, "umzug"));
-    cacheManager.delete(cacheKeyListBySub(subcategorySlug, "streicharbeit"));
-    cacheManager.delete(cacheKeyListBySub(subcategorySlug, "ratgeber"));
-    cacheManager.delete(cacheKeyListBySub(subcategorySlug, "entrümpelung"));
-    if (slug) cacheManager.delete(cacheKeyBySlug(subcategorySlug, slug));
-    if (path) cacheManager.delete(cacheKeyByPath(path));
-  } catch {}
-}
-
-function revalidateBlogRoutes(subcategorySlug: string, slug?: string) {
-  try {
-    revalidatePath("/blog");
-    revalidatePath(`/blog/${subcategorySlug}`);
-    if (slug) revalidatePath(`/blog/${subcategorySlug}/${slug}`);
-    revalidatePath("/blog", "layout");
-  } catch {}
-}
-
 /** Zum neuen Artikel passende Anfrage-Texte im Hintergrund erzeugen (ohne Texte gelten Standardtexte). */
 function scheduleLeadCta(blogId: string) {
   after(async () => {
@@ -335,7 +309,7 @@ export async function createBlogPage(input: CreateBlogPageInput): Promise<string
     const existing = await ref.get();
     if (existing.exists) {
       // do not allow slug change if doc exists already (slug stable from initial title)
-      await ref.update(removeUndefinedDeep({
+      await writePage({ kind: "update", reference: ref, data: removeUndefinedDeep({
         titel: parsed.titel,
         description: parsed.description,
         subcategorySlug: parsed.subcategorySlug,
@@ -358,13 +332,13 @@ export async function createBlogPage(input: CreateBlogPageInput): Promise<string
         parentId: input.parentId || null,
         visible: parsed.visible,
         updatedAt: now,
-      }));
+      }) }, editorChange("Ratgeber gespeichert"));
       const existingData = existing.data() as { slug: string; path?: string };
       invalidateCaches(parsed.subcategorySlug, existingData.slug, existingData.path);
       revalidateBlogRoutes(parsed.subcategorySlug, existingData.slug);
       return ref.id;
     } else {
-      await ref.set(removeUndefinedDeep({
+      await writePage({ kind: "set", reference: ref, data: removeUndefinedDeep({
         slug,
         path,
         parentId: input.parentId || null,
@@ -388,14 +362,15 @@ export async function createBlogPage(input: CreateBlogPageInput): Promise<string
         visible: parsed.visible,
         createdAt: now,
         updatedAt: now,
-      }));
+      }) }, editorChange("Ratgeber angelegt"));
       invalidateCaches(parsed.subcategorySlug, slug);
       revalidateBlogRoutes(parsed.subcategorySlug, slug);
       scheduleLeadCta(ref.id);
       return ref.id;
     }
   } else {
-    const docRef = await colRef.add(removeUndefinedDeep({
+    const docRef = colRef.doc();
+    await writePage({ kind: "create", reference: docRef, data: removeUndefinedDeep({
       slug,
       path,
       parentId: input.parentId || null,
@@ -419,7 +394,7 @@ export async function createBlogPage(input: CreateBlogPageInput): Promise<string
       visible: parsed.visible,
       createdAt: now,
       updatedAt: now,
-    }));
+    }) }, editorChange("Ratgeber angelegt"));
     invalidateCaches(parsed.subcategorySlug, slug);
     revalidateBlogRoutes(parsed.subcategorySlug, slug);
     scheduleLeadCta(docRef.id);
@@ -588,16 +563,15 @@ export async function updateBlogPage(id: string, patch: UpdateBlogPageInput): Pr
         }
       }
       const database = getAdminDatabase();
-      const batch = database.batch();
-      descendants.forEach((page) => {
-        const descendantPath = `${nextPath}${getStoredPath(page).slice(currentPath.length)}`;
-        batch.update(database.collection(COLLECTION).doc(page.id), {
-          path: descendantPath,
-          updatedAt: Date.now(),
-        });
-        invalidateCaches(page.subcategorySlug, page.slug, getStoredPath(page));
-      });
-      if (descendants.length) await batch.commit();
+      await writePages(
+        descendants.map((page) => ({
+          kind: "update" as const,
+          reference: database.collection(COLLECTION).doc(page.id),
+          data: { path: `${nextPath}${getStoredPath(page).slice(currentPath.length)}`, updatedAt: Date.now() },
+        })),
+        editorChange("Übergeordnete Seite verschoben"),
+      );
+      descendants.forEach((page) => invalidateCaches(page.subcategorySlug, page.slug, getStoredPath(page)));
     }
   }
   if (patch.description !== undefined) parsedPatch.description = patch.description;
@@ -645,7 +619,7 @@ export async function updateBlogPage(id: string, patch: UpdateBlogPageInput): Pr
   if (patch.visible !== undefined) parsedPatch.visible = patch.visible;
   parsedPatch.updatedAt = Date.now();
 
-  await ref.update(removeUndefinedDeep(parsedPatch));
+  await writePage({ kind: "update", reference: ref, data: removeUndefinedDeep(parsedPatch) }, editorChange("Ratgeber gespeichert"));
   invalidateCaches(existing.subcategorySlug, currentSlug, currentPath);
   revalidateBlogRoutes(existing.subcategorySlug, currentSlug);
   return true;
@@ -660,7 +634,7 @@ export async function deleteBlogPage(id: string): Promise<boolean> {
   if (pages.some((page) => page.parentId === id)) {
     throw new Error("Diese Seite besitzt Unterseiten. Bitte verschiebe oder lösche diese zuerst.");
   }
-  await ref.delete();
+  await writePage({ kind: "delete", reference: ref }, editorChange("Ratgeber gelöscht"));
   invalidateCaches(data.subcategorySlug, data.slug, getStoredPath(data));
   revalidateBlogRoutes(data.subcategorySlug, data.slug);
   return true;

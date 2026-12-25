@@ -18,40 +18,25 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import React from "react";
+import { pageMetadata } from "@/lib/pageMetadata";
 
-export async function generateMetadata() {
-  return {
-    title:
-      "Seniorenumzug Olpe & 30 km Umkreis — Einfühlsam & zuverlässig | Umzugshelden",
-    description:
-      "Professioneller Seniorenumzug in Olpe und 30 km Umkreis: Umzugshelden begleiten Senioren mit Geduld und Sorgfalt – vom Einpacken bis zur Einrichtung im neuen Zuhause. Jetzt kostenloses Angebot anfordern!",
-    keywords: [
-      "Seniorenumzug Olpe",
-      "Umzug Senioren Olpe",
-      "Seniorenumzug Attendorn",
-      "Umzug Pflegeheim Olpe",
-      "Seniorenumzug Sauerland",
-      "Haushaltsauflösung Olpe",
-      "Umzugsservice für Senioren",
-      "Umzug ältere Menschen Kreis Olpe",
-    ],
-    openGraph: {
-      title: "Seniorenumzug Olpe & Umgebung | Umzugshelden",
-      description:
-        "Einfühlsamer Seniorenumzug im Kreis Olpe und 30 km Umkreis – mit Geduld, Erfahrung und Rundum-Service.",
-      url: "https://www.umzugshelden.io/senior-umzug",
-      type: "website",
-      locale: "de_DE",
-    },
-    alternates: {
-      canonical: "https://www.umzugshelden.io/senior-umzug",
-    },
-    robots: {
-      index: true,
-      follow: true,
-    },
-  };
-}
+export const metadata = pageMetadata({
+  path: "/senior-umzug",
+  title: "Seniorenumzug in Olpe & Umgebung | Umzugshelden",
+  description:
+    "Seniorenumzug im Kreis Olpe: Umzug ins betreute Wohnen oder Pflegeheim mit Packen, Möbelmontage und Wohnungsauflösung. Festpreis nach Besichtigung.",
+  image: { url: encodeURI("/images/senioren_umzüge.webp"), alt: "Seniorenumzug mit den Umzugshelden" },
+  keywords: [
+    "Seniorenumzug Olpe",
+    "Umzug Senioren Olpe",
+    "Seniorenumzug Attendorn",
+    "Umzug Pflegeheim Olpe",
+    "Seniorenumzug Sauerland",
+    "Haushaltsauflösung Olpe",
+    "Umzugsservice für Senioren",
+    "Umzug ältere Menschen Kreis Olpe",
+  ],
+});
 
 const faqs: FAQType[] = [
   {

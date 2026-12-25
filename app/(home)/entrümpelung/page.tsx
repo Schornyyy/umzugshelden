@@ -21,36 +21,25 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import React from "react";
+import { pageMetadata } from "@/lib/pageMetadata";
 
-export async function generateMetadata() {
-  return {
-    title:
-      "Entrümpelung Olpe & 30 km Umkreis — Schnell & günstig | Umzugshelden",
-    description:
-      "Professionelle Entrümpelung in Olpe und 30 km Umkreis: Wohnungsentrümpelung, Haushaltsauflösung, Kellerentrümpelung – faire Festpreise, besenreine Übergabe. Jetzt kostenloses Angebot anfordern!",
-    keywords: [
-      "Entrümpelung Olpe",
-      "Haushaltsauflösung Olpe",
-      "Wohnungsentrümpelung Kreis Olpe",
-      "Entrümpelung Attendorn",
-      "Kellerentrümpelung Olpe",
-      "Sperrmüll Olpe",
-      "Entrümpelung Sauerland",
-      "Haushaltsauflösung nach Todesfall Olpe",
-    ],
-    openGraph: {
-      title: "Entrümpelung Olpe & Umgebung | Umzugshelden",
-      description:
-        "Schnelle, diskrete und günstige Entrümpelung im Kreis Olpe und 30 km Umkreis – mit besenreiner Übergabe.",
-      url: "https://www.umzugshelden.io/entrümpelung",
-      type: "website",
-      locale: "de_DE",
-    },
-    alternates: {
-      canonical: "https://www.umzugshelden.io/entrümpelung",
-    },
-  };
-}
+export const metadata = pageMetadata({
+  path: "/entrümpelung",
+  title: "Entrümpelung in Olpe & Umgebung | Umzugshelden",
+  description:
+    "Entrümpelung, Haushaltsauflösung und Kellerräumung in Olpe und Umgebung – besenreine Übergabe, Festpreis nach kostenloser Besichtigung. Team aus Drolshagen.",
+  image: { url: encodeURI("/images/entrümpelung.webp"), alt: "Entrümpelung durch die Umzugshelden" },
+  keywords: [
+    "Entrümpelung Olpe",
+    "Haushaltsauflösung Olpe",
+    "Wohnungsentrümpelung Kreis Olpe",
+    "Entrümpelung Attendorn",
+    "Kellerentrümpelung Olpe",
+    "Sperrmüll Olpe",
+    "Entrümpelung Sauerland",
+    "Haushaltsauflösung nach Todesfall Olpe",
+  ],
+});
 
 const faqs: FAQType[] = [
   {

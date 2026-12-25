@@ -15,7 +15,8 @@ function Change({ current, previous, lowerIsBetter = false, format }: { current:
     return <span className='text-xs text-slate-500'>{previous === null ? "kein Vorzeitraum" : "unverändert"}</span>;
   }
   const better = lowerIsBetter ? current < previous : current > previous;
-  const Icon = current > previous ? ArrowUp : ArrowDown;
+  // Pfeil nach oben = besser (beim Platz heißt das: kleinere Zahl)
+  const Icon = (lowerIsBetter ? better : current > previous) ? ArrowUp : ArrowDown;
   return (
     <span className={`inline-flex items-center gap-0.5 text-xs font-medium ${better ? "text-emerald-700" : "text-red-700"}`}>
       <Icon className='h-3 w-3' aria-hidden />

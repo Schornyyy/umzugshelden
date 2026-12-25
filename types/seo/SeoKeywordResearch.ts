@@ -22,6 +22,8 @@ export interface SeoResearchRow {
   competition: "LOW" | "MEDIUM" | "HIGH" | null;
   /** Letzte 3 Monate im Vergleich zum 12-Monats-Schnitt (0,2 = +20 %). */
   trend: number | null;
+  /** Suchen je Monat der letzten 12 Monate, ältester zuerst (ab Recherchen von Ende 2026). */
+  monthly?: number[];
   /** Search Console, letzte 28 Tage (genau diese Anfrage). */
   impressions: number;
   clicks: number;
@@ -61,4 +63,30 @@ export interface SeoKeywordResearch {
   cost: number;
   rows: SeoResearchRow[];
   terms: SeoResearchTerm[];
+}
+
+export interface PageKeywordRow {
+  keyword: string;
+  volume: number | null;
+  monthly: number[];
+  cpc: number | null;
+  intent: "money" | "info" | "brand";
+  /** Search Console, letzte 28 vollständige Tage. */
+  position: number | null;
+  impressions: number;
+  clicks: number;
+  /** Die eine Seite, der das Keyword gehört (null = Lücke). */
+  ownerPageId: string | null;
+  ownerPath: string | null;
+}
+
+export interface PageKeywords {
+  rows: PageKeywordRow[];
+  /** Nachfrage ohne passende Seite. */
+  gaps: string[];
+  /** Keywords, um die sich mehrere eigene Seiten bemühen. */
+  doubles: Array<{ keyword: string; paths: string[] }>;
+  lastRunAt: number | null;
+  lastCost: number | null;
+  monthlyResearchAt: number | null;
 }

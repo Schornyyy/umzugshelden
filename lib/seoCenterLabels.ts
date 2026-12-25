@@ -16,6 +16,21 @@ export const SEO_PRIORITY_STYLES = {
   niedrig: "bg-slate-50 text-slate-600 border-slate-200",
 } as const;
 
+const SMALL_WORDS = new Set(["in", "im", "an", "am", "der", "die", "das", "den", "und", "von", "vom", "zum", "zur", "für", "mit", "bei", "nahe"]);
+
+/**
+ * Lesbarer Name einer Seite aus ihrem Ziel-Keyword („entrümpelung siegen“ → „Entrümpelung Siegen“).
+ * Ohne Keyword bleibt der Pfad.
+ */
+export function seoPageName(page: { keyword?: string | null; path: string }) {
+  const keyword = page.keyword?.trim();
+  if (!keyword) return page.path === "/" ? "Startseite" : page.path;
+  return keyword
+    .split(/\s+/u)
+    .map((word, index) => (index && SMALL_WORDS.has(word) ? word : word.charAt(0).toLocaleUpperCase("de-DE") + word.slice(1)))
+    .join(" ");
+}
+
 export function rankLabel(rank: number | null | undefined) {
   return rank ? `#${rank.toLocaleString("de-DE", { maximumFractionDigits: 1 })}` : "–";
 }

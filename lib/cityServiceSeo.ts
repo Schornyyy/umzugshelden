@@ -47,6 +47,15 @@ export const CITY_SERVICE_SEARCH_TERMS: Record<CityServiceKey, string> = {
   "senior-umzug": "Seniorenumzug",
 };
 
+/** Kurzer Name je Leistung, z. B. für Bildbeschreibungen und Hinweise. */
+export const CITY_SERVICE_LABELS: Record<CityServiceKey, string> = {
+  umzugsservice: "Umzug",
+  entruempelung: "Entrümpelung",
+  anstricharbeiten: "Anstricharbeiten",
+  "moebel-service": "Möbelmontage",
+  "senior-umzug": "Seniorenumzug",
+};
+
 /** z. B. „Umzugsunternehmen Olpe“ */
 export function cityServiceSearchPhrase(serviceKey: CityServiceKey, cityName: string) {
   return `${CITY_SERVICE_SEARCH_TERMS[serviceKey]} ${cityName}`;

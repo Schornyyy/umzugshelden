@@ -1,27 +1,16 @@
-import { Metadata } from "next";
+import type { Metadata } from "next";
 
+import { pageMetadata } from "@/lib/pageMetadata";
+
+// Die Städteübersicht ist eine Client-Komponente, daher stehen ihre Meta-Daten hier.
+// Stadt- und Leistungsseiten setzen Titel, Beschreibung, Canonical und Robots selbst.
 export const metadata: Metadata = {
-  title: "Umzugshelden — Umzugsservice in Ihrer Stadt",
-  description:
-    "Umzugshelden bietet professionellen Umzugsservice, Anstricharbeiten und Möbelmontage im Kreis Olpe und 25 km Umkreis. Jetzt unverbindlich anfragen!",
-  keywords: [
-    "Umzugsservice",
-    "Umzugshelden",
-    "Anstricharbeiten",
-    "Möbelmontage",
-    "Kreis Olpe",
-  ],
-  openGraph: {
-    title: "Umzugshelden — Lokale Stadtseiten",
+  ...pageMetadata({
+    path: "/stadt",
+    title: "Umzugsservice in Ihrer Stadt | Umzugshelden",
     description:
-      "Professioneller Umzugsservice im Kreis Olpe und Umgebung — kontaktieren Sie Umzugshelden für ein kostenloses Angebot.",
-    type: "website",
-    locale: "de_DE",
-    url: "https://www.umzugshelden.io/stadt",
-  },
-  alternates: {
-    canonical: "https://www.umzugshelden.io/stadt",
-  },
+      "Umzug, Entrümpelung, Seniorenumzug, Möbelmontage und Anstricharbeiten im Kreis Olpe und Umgebung – wählen Sie Ihren Ort und sehen Sie, was wir dort anbieten.",
+  }),
   robots: {
     index: true,
     follow: true,

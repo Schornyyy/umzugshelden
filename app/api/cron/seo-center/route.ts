@@ -1,3 +1,4 @@
+import { runSeoHistoryStep } from "@/lib/seoHistoryStep";
 import { NextResponse } from "next/server";
 import { authorizeCronRequest } from "@/lib/adminApiAuth";
 import { restartWeeklyAutopilot, runManualContentStep, runSeoAutopilotStep, seoAutopilotReference } from "@/lib/seoAutopilot";
@@ -50,6 +51,12 @@ export async function GET(request: Request) {
   const ownerId = process.env.NEXT_PUBLIC_OWNERID?.trim();
   if (!ownerId) return NextResponse.json({ success: false, error: "NEXT_PUBLIC_OWNERID fehlt" }, { status: 500 });
   try {
+    // Zuerst der Verlauf (kurz): GSC-Archiv und einmal am Tag die Auswertung
+    const history = await runSeoHistoryStep(ownerId, deadlineAt).catch((error: unknown) => {
+      console.warn("SEO cron: Verlauf fehlgeschlagen", error instanceof Error ? error.message : error);
+      return [] as string[];
+    });
+    if (history.length) console.info(`SEO-Verlauf: ${history.join(" · ")}`);
     if ((await seoAutopilotReference(ownerId).get()).get("status") === "running") {
       return NextResponse.json({ success: true, mode: "autopilot", ...(await runWorkers(() => runSeoAutopilotStep(ownerId, deadlineAt), deadlineAt)) });
     }

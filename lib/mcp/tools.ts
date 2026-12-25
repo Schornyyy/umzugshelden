@@ -1,3 +1,4 @@
+import { seoHistoryTools } from "@/lib/mcp/seoHistoryTools";
 import "server-only";
 
 /**
@@ -10,7 +11,10 @@ import "server-only";
  *
  * Das Firebase-Projekt teilen sich mehrere Plattformen: Zugriff nur auf die Sammlungen von Umzugshelden (ALLOWED).
  */
-import { FieldValue, GeoPoint, Timestamp, type DocumentData, type Query, type WhereFilterOp } from "firebase-admin/firestore";
+import type { DocumentData, DocumentReference, Query, WhereFilterOp } from "firebase-admin/firestore";
+import { isContentPath } from "@/lib/contentPages";
+import { fromJson as parseJson, toJson } from "@/lib/firestoreJson";
+import { writePage } from "@/lib/pageVersions";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { revalidateSafely } from "@/lib/seoPageTarget";
 import { DEFAULT_AUTOPILOT_SETTINGS, type SeoAutopilotSettings } from "@/types/seo/SeoAutopilot";
@@ -78,37 +82,25 @@ function checkPath(path: unknown, kind: "doc" | "collection"): string {
   return value;
 }
 
-/** Firestore → JSON (Zeitstempel als {"$timestamp": ISO}, damit sie beim Zurückschreiben erhalten bleiben). */
-function toJson(value: unknown, depth = 0): unknown {
-  if (depth > 20) return "[zu tief verschachtelt]";
-  if (value instanceof Timestamp) return { $timestamp: value.toDate().toISOString() };
-  if (value instanceof GeoPoint) return { $geopoint: [value.latitude, value.longitude] };
-  if (Array.isArray(value)) return value.map((entry) => toJson(entry, depth + 1));
-  if (value && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    if ("path" in record && "firestore" in record) return { $ref: String(record.path) };
-    return Object.fromEntries(Object.entries(record).map(([key, entry]) => [key, toJson(entry, depth + 1)]));
+/** JSON → Firestore; ungültige Werte als verständlicher Werkzeug-Fehler. */
+function fromJson(value: unknown): unknown {
+  try {
+    return parseJson(value, getAdminDatabase());
+  } catch (error) {
+    throw new ToolError(error instanceof Error ? error.message : "Ungültige Daten");
   }
-  return value;
 }
 
-/** JSON → Firestore: {"$timestamp": ISO}, {"$serverTimestamp": true}, {"$delete": true}, {"$geopoint": [lat, lng]}. */
-function fromJson(value: unknown, depth = 0): unknown {
-  if (depth > 20) throw new ToolError("Daten zu tief verschachtelt");
-  if (Array.isArray(value)) return value.map((entry) => fromJson(entry, depth + 1));
-  if (value && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    if (typeof record.$timestamp === "string") {
-      const time = Date.parse(record.$timestamp);
-      if (Number.isNaN(time)) throw new ToolError(`Ungültiges Datum: ${record.$timestamp}`);
-      return Timestamp.fromMillis(time);
-    }
-    if (record.$serverTimestamp === true) return FieldValue.serverTimestamp();
-    if (record.$delete === true) return FieldValue.delete();
-    if (Array.isArray(record.$geopoint)) return new GeoPoint(Number(record.$geopoint[0]), Number(record.$geopoint[1]));
-    return Object.fromEntries(Object.entries(record).map(([key, entry]) => [key, fromJson(entry, depth + 1)]));
-  }
-  return value;
+/**
+ * Schreibt ein Dokument. Seiteninhalte laufen über den gemeinsamen Versionsweg,
+ * alles andere (Aufträge, Einstellungen …) direkt – beides steht im MCP-Protokoll.
+ */
+async function writeDocument(reference: DocumentReference, operation: { kind: "set"; data: DocumentData; merge?: boolean } | { kind: "update"; data: DocumentData } | { kind: "delete" }, context: ToolContext, reason: string) {
+  if (isContentPath(reference.path)) {
+    await writePage({ ...operation, reference }, { trigger: "mcp", actor: `Claude (MCP) für ${context.email}`, reason });
+  } else if (operation.kind === "set") await reference.set(operation.data, { merge: operation.merge === true });
+  else if (operation.kind === "update") await reference.update(operation.data);
+  else await reference.delete();
 }
 
 const documentOut = (id: string, path: string, data: unknown) => ({ id, path, data: toJson(data) });
@@ -164,6 +156,7 @@ const WRITE = { destructiveHint: false, idempotentHint: true, openWorldHint: fal
 /* -------------------------------- Werkzeuge -------------------------------- */
 
 export const TOOLS: ToolDefinition[] = [
+  ...seoHistoryTools(audit),
   {
     name: "platform_docs",
     title: "Plattform-Dokumentation",
@@ -347,7 +340,7 @@ export const TOOLS: ToolDefinition[] = [
       const reference = getAdminDatabase().doc(path);
       const before = await reference.get();
       if (!before.exists) throw new ToolError(`Dokument existiert nicht: ${path} (zum Anlegen firestore_set verwenden)`);
-      await reference.update(fromJson(args.data) as DocumentData);
+      await writeDocument(reference, { kind: "update", data: fromJson(args.data) as DocumentData }, context, "Felder geändert");
       return { ok: true, path, auditId: await audit(context, "firestore_update", path, before.data(), args.data) };
     },
   },
@@ -366,7 +359,7 @@ export const TOOLS: ToolDefinition[] = [
       const database = getAdminDatabase();
       const reference = raw.split("/").length % 2 === 1 ? database.collection(checkPath(raw, "collection")).doc() : database.doc(checkPath(raw, "doc"));
       const before = await reference.get();
-      await reference.set(fromJson(args.data) as DocumentData, { merge: args.merge === true });
+      await writeDocument(reference, { kind: "set", data: fromJson(args.data) as DocumentData, merge: args.merge === true }, context, "Dokument gesetzt");
       const auditId = await audit(context, args.merge ? "firestore_set(merge)" : "firestore_set", reference.path, before.exists ? before.data() : null, args.data);
       return { ok: true, path: reference.path, id: reference.id, created: !before.exists, auditId };
     },
@@ -383,7 +376,7 @@ export const TOOLS: ToolDefinition[] = [
       const before = await reference.get();
       if (!before.exists) return { ok: true, path, existed: false };
       const auditId = await audit(context, "firestore_delete", path, before.data(), null);
-      await reference.delete();
+      await writeDocument(reference, { kind: "delete" }, context, "Dokument gelöscht");
       return { ok: true, path, auditId };
     },
   },
@@ -402,8 +395,7 @@ export const TOOLS: ToolDefinition[] = [
       if (!change.path) throw new ToolError("Dieser Eintrag betrifft kein Dokument und lässt sich hier nicht zurücknehmen");
       const target = database.doc(checkPath(change.path, "doc"));
       const current = await target.get();
-      if (change.existed && change.before) await target.set(fromJson(change.before) as DocumentData);
-      else await target.delete();
+      await writeDocument(target, change.existed && change.before ? { kind: "set", data: fromJson(change.before) as DocumentData } : { kind: "delete" }, context, "Änderung zurückgenommen (undo_change)");
       await reference.update({ undone: true, undoneAt: Date.now() });
       const auditId = await audit(context, "undo_change", change.path, current.exists ? current.data() : null, { undoOf: args.auditId });
       return { ok: true, path: change.path, restored: change.existed, auditId };

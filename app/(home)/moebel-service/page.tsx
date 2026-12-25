@@ -22,23 +22,15 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import React from "react";
+import { pageMetadata } from "@/lib/pageMetadata";
 
-export async function generateMetadata() {
-  return {
-    title: "Möbel Ab- & Aufbau Service Olpe & Umgebung | Umzugshelden",
-    description:
-      "Professioneller Möbel Ab- und Aufbauservice von Umzugshelden im Kreis Olpe: IKEA, Küche, Schrankwände, Büromöbel – schnell, sicher und günstig montiert.",
-    openGraph: {
-      title: "Möbel Ab- und Aufbau Service | Umzugshelden",
-      description:
-        "Möbel abbauen, transportieren und wieder aufbauen – von IKEA bis zur Einbauküche. Erfahrenes Team, Festpreise.",
-      url: "https://www.umzugshelden.io/moebel-service",
-    },
-    alternates: {
-      canonical: "https://www.umzugshelden.io/moebel-service",
-    },
-  };
-}
+export const metadata = pageMetadata({
+  path: "/moebel-service",
+  title: "Möbelmontage in Olpe & Umgebung | Umzugshelden",
+  description:
+    "Möbel ab- und aufbauen im Kreis Olpe: Schränke, Betten, Küchen und Büromöbel – einzeln oder zusammen mit Ihrem Umzug. Anfrage bei den Umzugshelden.",
+  image: { url: encodeURI("/images/möbel aufbau service.webp"), alt: "Möbelmontage durch die Umzugshelden" },
+});
 
 const faqs: FAQType[] = [
   {

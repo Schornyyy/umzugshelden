@@ -4,6 +4,7 @@ import { DEFAULT_SERVICE_IMAGES, type LayoutImage } from "@/lib/cityDefaultImage
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { rotateBy } from "@/utils/stableHash";
 import { PROJECT_COLLECTION } from "@/lib/projects";
+import { CITY_SERVICE_LABELS } from "@/lib/cityServiceSeo";
 import { CITY_SERVICE_KEYS, type CityServiceKey } from "@/types/city/CityServicePage";
 
 const SETTINGS_COLLECTION = "cityLocalizationSettings";
@@ -33,6 +34,16 @@ export async function loadConfiguredImagePools(ownerId: string) {
 }
 
 /**
+ * Bildbeschreibung für ein Projektfoto aus einem anderen Ort: ehrlich, aber ohne den
+ * fremden Ortsnamen – sonst steht z. B. „Hausauflösung Siegen“ auf der Olpe-Seite und
+ * Google übernimmt das in den Suchtreffer.
+ */
+export function regionalProjectAlt(serviceKey: string): string {
+  const label = CITY_SERVICE_LABELS[serviceKey as CityServiceKey];
+  return label ? `${label} – Projekt der Umzugshelden aus der Region` : "Projekt der Umzugshelden aus der Region";
+}
+
+/**
  * Bilder für eine Stadt-/Stadt-Service-Seite: Projektbilder (gleiche Stadt zuerst),
  * im Admin gepflegte Pools und echte Standardfotos. Jede Stadt bekommt eine andere
  * Reihenfolge, damit Nachbarstädte nicht dieselben Bilder zeigen.
@@ -44,22 +55,35 @@ export function buildCityImagePool(input: {
   projects: readonly ProjectImageSource[];
 }): LayoutImage[] {
   const serviceKeys = input.serviceKey ? [input.serviceKey] : [...CITY_SERVICE_KEYS];
-  const fromProjects = input.projects
-    .filter((project) => project.cityName === input.cityName || serviceKeys.includes(project.serviceKey as CityServiceKey))
-    .sort((left, right) => Number(right.cityName === input.cityName) - Number(left.cityName === input.cityName))
-    .flatMap((project) => project.images.map((src) => ({ src, alt: project.title })));
+  const sameService = (project: ProjectImageSource) => serviceKeys.includes(project.serviceKey as CityServiceKey);
+  const sameCity = (project: ProjectImageSource) => project.cityName === input.cityName;
+  const toImages = (projects: readonly ProjectImageSource[]) =>
+    projects.flatMap((project) => {
+      if (sameCity(project)) return project.images.map((src) => ({ src, alt: project.title }));
+      const alt = regionalProjectAlt(project.serviceKey);
+      return project.images.map((src) => ({ src, alt, regional: true }));
+    });
+
+  const matchingProjects = input.projects
+    .filter(sameService)
+    .sort((left, right) => Number(sameCity(right)) - Number(sameCity(left)));
   const configured = serviceKeys.flatMap((key) =>
     (input.configuredPools[key] ?? []).map((src) => ({ src, alt: `Einsatz der Umzugshelden in der Region` })),
   );
   const defaults = serviceKeys.flatMap((key) => DEFAULT_SERVICE_IMAGES[key]);
+  // Fotos anderer Leistungen aus demselben Ort nur als Reserve hinten – ein Streich-Ratgeber
+  // für Siegen soll kein Entrümpelungsfoto aus Siegen zeigen, solange es Streichfotos gibt.
+  const otherLocal = toImages(input.projects.filter((project) => sameCity(project) && !sameService(project)));
 
   const seen = new Set<string>();
-  const pool = [...fromProjects, ...configured, ...defaults].filter((image) => {
-    if (seen.has(image.src)) return false;
-    seen.add(image.src);
-    return true;
-  });
-  return rotateBy(pool, `${input.cityName}/${input.serviceKey ?? "stadt"}`);
+  const unique = (images: readonly LayoutImage[]) =>
+    images.filter((image) => {
+      if (seen.has(image.src)) return false;
+      seen.add(image.src);
+      return true;
+    });
+  const primary = unique([...toImages(matchingProjects), ...configured, ...defaults]);
+  return [...rotateBy(primary, `${input.cityName}/${input.serviceKey ?? "stadt"}`), ...unique(otherLocal)];
 }
 
 export async function getCityImagePool(ownerId: string, cityName: string, serviceKey?: CityServiceKey) {
