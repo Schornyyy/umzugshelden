@@ -24,7 +24,15 @@ export const BUSINESS_DESCRIPTION =
   "Umzugshelden aus Drolshagen: Umzüge, Seniorenumzüge, Entrümpelungen, Haushaltsauflösungen, Möbelmontage und Anstricharbeiten im Kreis Olpe und im Siegerland.";
 
 /**
- * Kerngebiet rund um den Firmensitz Drolshagen (etwa 30 km). Startseite und
+ * Belegte Zusage (vom Inhaber bestätigt am 25.12.2026): Kunden erhalten ein
+ * Festpreis-Angebot, der angebotene Preis ist garantiert. Andere Garantien sind nicht belegt.
+ */
+export const FIXED_PRICE_GUARANTEE =
+  "Festpreisgarantie: Kunden erhalten ein Festpreis-Angebot, der angebotene Preis gilt verbindlich.";
+
+/**
+ * Kerngebiet rund um den Firmensitz Drolshagen (etwa 30 km) innerhalb des
+ * Einsatzgebiets (SERVICE_RADIUS_KM = 50 km in statics/Lists). Startseite und
  * Leistungsseiten verlinken gezielt diese Orte, damit die Seiten dort Gewicht bekommen.
  */
 export const CORE_SERVICE_CITIES = [

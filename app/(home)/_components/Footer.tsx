@@ -1,3 +1,4 @@
+import { SERVICE_RADIUS_KM } from "@/statics/Lists";
 import { Separator } from "@/components/ui/separator";
 import { ClockIcon, MailIcon, PhoneIcon } from "lucide-react";
 import Link from "next/link";
@@ -19,7 +20,7 @@ const Footer = () => {
           </Link>
           <p className='font-body text-gray-300 text-sm leading-relaxed'>
             Ihr zuverlässiger Partner für stressfreie Umzüge. Schnell, gründlich
-            und günstig – im Kreis Olpe und einem 30 km Umkreis.
+            und günstig – im Kreis Olpe und einem {SERVICE_RADIUS_KM} km Umkreis.
           </p>
         </div>
 

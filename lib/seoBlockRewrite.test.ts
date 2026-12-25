@@ -56,6 +56,13 @@ test("invented facts are scrubbed and contact blocks stay untouched", () => {
   assert.equal(mergeBlockFields(contact, { text: "Neu" }).changed, false);
 });
 
+test("the fixed-price guarantee survives while other guarantees are scrubbed", () => {
+  const { block } = mergeBlockFields(intro, {
+    text: "Sie erhalten ein Angebot mit Festpreisgarantie. Wir garantieren absolute Diskretion. Die Festpreis-Garantie gilt ab 500 €.",
+  });
+  assert.equal((block as { text: string }).text, "Sie erhalten ein Angebot mit Festpreisgarantie.");
+});
+
 test("removals are limited to content blocks and additions land before contact", () => {
   const result = applyBlockOperations(
     [hero, intro, cards, contact],

@@ -1,3 +1,4 @@
+import { SERVICE_RADIUS_KM } from "@/statics/Lists";
 import CoreCityServiceLinks from "@/components/city/CoreCityServiceLinks";
 import { Button } from "@/components/ui/button";
 import ContactForm from "@/components/ContactForm";
@@ -167,7 +168,7 @@ const whys = [
     text: "Alles wird korrekt getrennt, recycelt oder spendenbereit weitergegeben.",
   },
   {
-    title: "Regional im Kreis Olpe & 30 km Umkreis",
+    title: `Regional im Kreis Olpe & ${SERVICE_RADIUS_KM} km Umkreis`,
     text: "Wir sind in Olpe, Attendorn, Lennestadt, Drolshagen, Plettenberg und Umgebung vor Ort.",
   },
 ];
@@ -396,7 +397,7 @@ const Hero = () => (
         </div>
         <div className='flex flex-col gap-6 text-center lg:text-left'>
           <h1 className='font-sans font-bold text-4xl md:text-6xl text-white leading-tight'>
-            <span className='text-primary'>Entrümpelung</span> in Olpe &amp; 30
+            <span className='text-primary'>Entrümpelung</span> in Olpe &amp; {SERVICE_RADIUS_KM}
             km Umkreis
           </h1>
           <p className='font-body text-gray-300 text-lg'>
@@ -429,7 +430,7 @@ const IntroSection = () => (
         <strong className='text-navy'>Umzugshelden</strong> erledigen das für
         Sie: schnell, gründlich und mit dem nötigen Fingerspitzengefühl – im{" "}
         <strong className='text-navy'>
-          Kreis Olpe und einem 30-km-Umkreis
+          Kreis Olpe und einem {SERVICE_RADIUS_KM}-km-Umkreis
         </strong>
         .
       </p>

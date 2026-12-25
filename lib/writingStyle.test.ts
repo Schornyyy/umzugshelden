@@ -14,6 +14,11 @@ test("findAiPhrases lässt sachliche Texte in Ruhe", () => {
   assert.deepEqual(findAiPhrases("Der Preis hängt von Etage, Laufweg und Menge ab. Nach der Besichtigung erhalten Sie ein Angebot."), []);
 });
 
+test("Stilregeln nennen die belegte Festpreisgarantie und den Einsatzradius", () => {
+  assert.match(HUMAN_WRITING_STYLE, /Festpreisgarantie/u);
+  assert.match(HUMAN_WRITING_STYLE, /50 km Umkreis/u);
+});
+
 test("Prüfmodus enthält die Stilregeln und den Prüfauftrag", () => {
   assert.ok(HUMAN_WRITING_REVIEW.startsWith(HUMAN_WRITING_STYLE));
   assert.match(HUMAN_WRITING_REVIEW, /PRÜFE/u);

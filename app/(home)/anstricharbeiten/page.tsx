@@ -1,3 +1,4 @@
+import { SERVICE_RADIUS_KM } from "@/statics/Lists";
 import CoreCityServiceLinks from "@/components/city/CoreCityServiceLinks";
 import { Button } from "@/components/ui/button";
 import ContactForm from "@/components/ContactForm";
@@ -407,8 +408,8 @@ const IntroSection = () => (
         Streichen und Renovieren neben dem ganzen Umzugsstress eine große
         Zusatzbelastung sein kann. Deshalb übernehmen die{" "}
         <strong className='text-navy'>Umzugshelden</strong> das für Sie:
-        schnell, sauber und zu einem fairen Preis – im Kreis Olpe und einem 25
-        km Umkreis.
+        schnell, sauber und zu einem fairen Preis – im Kreis Olpe und einem{" "}
+        {SERVICE_RADIUS_KM} km Umkreis.
       </p>
     </div>
   </section>

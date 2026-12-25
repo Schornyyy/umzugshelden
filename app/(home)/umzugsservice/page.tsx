@@ -1,3 +1,4 @@
+import { SERVICE_RADIUS_KM } from "@/statics/Lists";
 import CoreCityServiceLinks from "@/components/city/CoreCityServiceLinks";
 import { Button } from "@/components/ui/button";
 import ContactForm from "@/components/ContactForm";
@@ -81,7 +82,7 @@ const services = [
   {
     icon: <BoxIcon className='text-primary' size={32} />,
     title: "Umzug in der Region",
-    text: "Wir sind im Kreis Olpe und einem 30 km Umkreis für Sie da – pünktlich, zuverlässig und zu fairen Festpreisen.",
+    text: `Wir sind im Kreis Olpe und einem ${SERVICE_RADIUS_KM} km Umkreis für Sie da – pünktlich, zuverlässig und zu fairen Festpreisen.`,
   },
   {
     icon: <CalendarIcon className='text-primary' size={32} />,
@@ -174,7 +175,7 @@ const included = [
   "Be- und Entladen des Umzugswagens",
   "Professionelle Umzugsdecken & Sicherungsmaterial",
   "Möbeldemontage und -montage",
-  "Transport zum Zielort im Kreis Olpe & 30 km",
+  `Transport zum Zielort im Kreis Olpe & ${SERVICE_RADIUS_KM} km Umkreis`,
   "Einräumen nach Ihren Wünschen",
   "Entsorgung von Verpackungsmaterial",
 ];
@@ -186,7 +187,7 @@ const page = async () => {
       <ServiceSchema
         name='Umzugsservice im Kreis Olpe'
         serviceType='Umzugsservice'
-        description='Professioneller Umzugsservice im Kreis Olpe und 30 km Umkreis: Wohnungsumzug, Firmenumzug, Verpackung, Transport und Möbelmontage zum Festpreis.'
+        description={`Professioneller Umzugsservice im Kreis Olpe und ${SERVICE_RADIUS_KM} km Umkreis: Wohnungsumzug, Firmenumzug, Verpackung, Transport und Möbelmontage zum Festpreis.`}
         path='/umzugsservice'
         region='Kreis Olpe'
         image='/images/Umzugsunternhemen_olpe.png'
@@ -248,7 +249,7 @@ const Hero = () => (
           <p className='font-body text-gray-300 text-lg'>
             Wohnungsumzug, Firmenumzug oder Umzug innerhalb der Region – die
             Umzugshelden packen an. Mit erfahrenem Team, modernem Fuhrpark und
-            fairem Festpreis im Kreis Olpe und 30 km Umkreis.
+            fairem Festpreis im Kreis Olpe und {SERVICE_RADIUS_KM} km Umkreis.
           </p>
           <div>
             <Link href='#ablauf'>
@@ -276,7 +277,7 @@ const IntroSection = () => (
         <strong className='text-navy'>Umzugsservice im Kreis Olpe</strong>{" "}
         sorgen wir dafür, dass alles reibungslos läuft: von der ersten Beratung
         über den sicheren Transport bis zum Aufbau in Ihrem neuen Zuhause – im
-        gesamten Kreis Olpe und einem Umkreis von 30 km.
+        gesamten Kreis Olpe und einem Umkreis von {SERVICE_RADIUS_KM} km.
       </p>
     </div>
   </section>
@@ -452,7 +453,7 @@ const WhySection = ({ googleRating }: { googleRating: GoogleRating }) => (
         </div>
         <div className='grid grid-cols-2 gap-4'>
           {[
-            { value: "30 km", label: "Einsatzgebiet rund um Olpe" },
+            { value: `${SERVICE_RADIUS_KM} km`, label: "Einsatzgebiet rund um Olpe" },
             { value: "24 h", label: "Antwortzeit auf Anfragen" },
             { value: "100%", label: "Festpreisgarantie" },
             {

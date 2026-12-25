@@ -1,3 +1,4 @@
+import { SERVICE_RADIUS_KM } from "@/statics/Lists";
 import JsonLd from "@/components/JsonLd";
 import FAQBlock from "@/components/utils/FAQBlock";
 import { absoluteUrl, faqQuestions, pageGraph } from "@/lib/structuredData";
@@ -19,7 +20,7 @@ const faqUmzug: FAQType[] = [
   {
     question: "In welchem Gebiet seid ihr tätig?",
     answer:
-      "Wir sind im Kreis Olpe (Olpe, Attendorn, Lennestadt, Finnentrop, Kirchhundem, Drolshagen, Wenden) und einem Umkreis von ca. 25 km tätig – z. B. Plettenberg, Siegen, Kreuztal, Schmallenberg und weitere.",
+      `Wir sind im Kreis Olpe (Olpe, Attendorn, Lennestadt, Finnentrop, Kirchhundem, Drolshagen, Wenden) und in einem Umkreis von ${SERVICE_RADIUS_KM} km tätig – z. B. in Siegen, Kreuztal, Plettenberg, Meinerzhagen, Gummersbach, Schmallenberg und weiteren Orten.`,
   },
   {
     question: "Was kostet ein Umzug mit Umzugshelden?",

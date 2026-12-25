@@ -4,7 +4,8 @@ import "server-only";
 
 import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
-import { FIRM_LOCATION } from "@/lib/businessProfile";
+import { FIRM_LOCATION, FIXED_PRICE_GUARANTEE } from "@/lib/businessProfile";
+import { SERVICE_RADIUS_KM } from "@/statics/Lists";
 import { serviceGenerationRules } from "@/lib/cityServiceContentPolicy";
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { generateGeminiJson } from "@/lib/gemini";
@@ -99,7 +100,8 @@ function parseRewrite(response: unknown) {
 /** Belegbare Fakten, auf die sich die KI stützen darf (alles andere wird nicht behauptet). */
 const COMPANY_FACTS = {
   name: "Umzugshelden",
-  location: `Firmensitz ${FIRM_LOCATION}, Einsatz im Kreis Olpe, im Siegerland und Umgebung`,
+  location: `Firmensitz ${FIRM_LOCATION}, Einsatz im Kreis Olpe und ${SERVICE_RADIUS_KM} km Umkreis (Siegerland und Umgebung)`,
+  guarantee: FIXED_PRICE_GUARANTEE,
   services: ["Umzugsservice (Privat- und Firmenumzüge)", "Entrümpelung und Haushaltsauflösung", "Anstricharbeiten (Schönheitsreparaturen)", "Möbel-Service (Ab- und Aufbau, Montage)", "Seniorenumzug"],
   contact: "Anfrage über das Formular oder per Telefon auf der Seite – keine Kontaktdaten in Texte schreiben.",
 };
@@ -161,7 +163,7 @@ Du lieferst NUR Änderungen, unveränderte Blöcke lässt du weg:
 - Blöcke mit "locked": true nie ändern oder entfernen.
 Regeln für Fakten (streng):
 - Leistungen der Umzugshelden sind ausschließlich companyFacts.services sowie Leistungen, die bereits auf der Seite stehen. Keine neuen Leistungen erfinden (z. B. Lagerung, Einlagerung, Beiladung, Klaviertransport, Auslandsumzug), wenn sie dort nicht stehen.
-- Keine Preise, Pakete, Festpreis-Zusagen, Rabatte, Garantien, Versicherungsumfänge, Zertifikate, Jahreszahlen, Erfahrungsjahre, Mitarbeiterzahlen, Bewertungen, Öffnungs- oder Reaktionszeiten, Adressen, E-Mail-Adressen oder Telefonnummern nennen. Solche Sätze werden automatisch gelöscht.
+- Keine Preise, Pakete, Rabatte, Garantien (einzige Ausnahme: die Festpreisgarantie aus companyFacts.guarantee), Versicherungsumfänge, Zertifikate, Jahreszahlen, Erfahrungsjahre, Mitarbeiterzahlen, Bewertungen, Öffnungs- oder Reaktionszeiten, Adressen, E-Mail-Adressen oder Telefonnummern nennen. Solche Sätze werden automatisch gelöscht.
 - Ratgeber-Inhalte (z. B. was eine Halteverbotszone ist, wie man einen Umzug plant, was die Kosten beeinflusst) sind erwünscht, solange sie keine konkreten Zusagen des Unternehmens enthalten.
 - Keine Links, kein Markdown außer **fett**. Deutsch, Sie-Form.
 ${target.serviceKey ? serviceGenerationRules(target.serviceKey).join("\n") : ""}

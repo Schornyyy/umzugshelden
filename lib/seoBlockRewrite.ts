@@ -54,8 +54,12 @@ const UNVERIFIABLE_CLAIMS = [
   /\d[.,]\d\s?(?:Sterne|★)|\b\d+\s(?:Bewertungen|Rezensionen|zufriedene)/iu,
 ];
 
+/** Belegte Zusage der Umzugshelden (FIXED_PRICE_GUARANTEE) – gilt nicht als erfundene Garantie. */
+const APPROVED_CLAIMS = [/Festpreis[-\s]?garantie/giu, /garantierte[nmrs]?\s+Festpreis/giu];
+
 export function hasUnverifiableClaim(text: string) {
-  return UNVERIFIABLE_CLAIMS.some((pattern) => pattern.test(text));
+  const rest = APPROVED_CLAIMS.reduce((value, pattern) => value.replace(pattern, ""), text);
+  return UNVERIFIABLE_CLAIMS.some((pattern) => pattern.test(rest));
 }
 
 /** Entfernt Sätze mit unbelegbaren Fakten; liefert null, wenn nichts übrig bleibt. */

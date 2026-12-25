@@ -1,3 +1,6 @@
+import { FIRM_LOCATION, FIXED_PRICE_GUARANTEE } from "@/lib/businessProfile";
+import { SERVICE_RADIUS_KM } from "@/statics/Lists";
+
 /**
  * Verbindlicher Schreibstil für alle KI-Texte, die Besucher oder Kunden lesen
  * (Ratgeber, Stadt- und Leistungsseiten, Landingpages, Projekte, CTAs, Angebote).
@@ -10,6 +13,7 @@ export const HUMAN_WRITING_STYLE = `SCHREIBSTIL (verbindlich für jeden Text, de
 - Keine Dreierketten aus Werbe-Adjektiven („schnell, zuverlässig und günstig“), keine rhetorischen Fragen als Absatzeinstieg, keine Ausrufezeichen im Fließtext, keine Emojis, Gedankenstriche sparsam.
 - Konkret statt allgemein: Was passiert, wie lange dauert es ungefähr, wovon hängt der Preis ab, was muss der Kunde selbst erledigen, wann lohnt sich etwas nicht. Grenzen und Aufwand ehrlich benennen.
 - Nur belegbare Aussagen: keine erfundenen Zahlen, Preise, Garantien, Zertifikate, Auszeichnungen, Erfahrungsjahre, Öffnungszeiten oder Kundenzahlen.
+- Belegte Firmenangaben, die genannt werden dürfen: ${FIXED_PRICE_GUARANTEE} Firmensitz ${FIRM_LOCATION}, Einsatzgebiet Kreis Olpe und ${SERVICE_RADIUS_KM} km Umkreis. Andere Garantien nie behaupten.
 - Natürliche, abwechslungsreiche Sätze, überwiegend kurz bis mittellang, Sie-Form. Keywords natürlich einbauen, nie stopfen oder in jedem Absatz wiederholen.
 - Call-to-Actions ruhig und einladend („Fragen Sie unverbindlich an“), nicht drängend („Jetzt sofort zuschlagen!“).`;
 

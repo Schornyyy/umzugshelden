@@ -1,3 +1,4 @@
+import { SERVICE_RADIUS_KM } from "@/statics/Lists";
 import CoreCityServiceLinks from "@/components/city/CoreCityServiceLinks";
 import { Button } from "@/components/ui/button";
 import ContactForm from "@/components/ContactForm";
@@ -393,7 +394,7 @@ const IntroSection = () => (
         <strong className='text-navy'>Umzugshelden</strong> das für Sie
         erledigen? Unser erfahrenes Montageteam baut Ihre Möbel schnell, sicher
         und ohne Beschädigungen ab und im neuen Zuhause wieder auf – im Kreis
-        Olpe und einem Umkreis von 25 km.
+        Olpe und einem Umkreis von {SERVICE_RADIUS_KM} km.
       </p>
     </div>
   </section>

@@ -1,3 +1,4 @@
+import { SERVICE_RADIUS_KM } from "@/statics/Lists";
 import CoreCityServiceLinks from "@/components/city/CoreCityServiceLinks";
 import { Button } from "@/components/ui/button";
 import ContactForm from "@/components/ContactForm";
@@ -123,7 +124,7 @@ const whys = [
     text: "Sie erhalten ein transparentes Angebot mit Festpreis. So wissen Ihre Familie und Sie genau, was auf Sie zukommt.",
   },
   {
-    title: "Regional im Kreis Olpe & 30 km Umkreis",
+    title: `Regional im Kreis Olpe & ${SERVICE_RADIUS_KM} km Umkreis`,
     text: "Wir sind in Olpe, Attendorn, Lennestadt, Finnentrop, Drolshagen, Wenden, Plettenberg, Schmallenberg und Umgebung für Sie da.",
   },
 ];
@@ -358,7 +359,7 @@ const Hero = () => (
         </div>
         <div className='flex flex-col gap-6 text-center lg:text-left'>
           <h1 className='font-sans font-bold text-4xl md:text-6xl text-white leading-tight'>
-            <span className='text-primary'>Seniorenumzug</span> in Olpe &amp; 30
+            <span className='text-primary'>Seniorenumzug</span> in Olpe &amp; {SERVICE_RADIUS_KM}
             km Umkreis
           </h1>
           <p className='font-body text-gray-300 text-lg'>
@@ -391,7 +392,7 @@ const IntroSection = () => (
         <strong className='text-navy'>Umzugshelden</strong> verstehen das. Wir
         begleiten Senioren im{" "}
         <strong className='text-navy'>
-          Kreis Olpe und einem 30-km-Umkreis
+          Kreis Olpe und einem {SERVICE_RADIUS_KM}-km-Umkreis
         </strong>{" "}
         mit Geduld, Sorgfalt und persönlichem Engagement – ob Umzug in eine
         kleinere Wohnung, ins betreute Wohnen oder ins Pflegeheim.
