@@ -4,6 +4,7 @@ import { DEFAULT_SERVICE_IMAGES, type LayoutImage } from "@/lib/cityDefaultImage
 import { getAdminDatabase } from "@/lib/firebaseAdmin";
 import { rotateBy } from "@/utils/stableHash";
 import { PROJECT_COLLECTION } from "@/lib/projects";
+import { namesOtherTown } from "@/lib/cityPageLayout";
 import { CITY_SERVICE_LABELS } from "@/lib/cityServiceSeo";
 import { CITY_SERVICE_KEYS, type CityServiceKey } from "@/types/city/CityServicePage";
 
@@ -59,7 +60,10 @@ export function buildCityImagePool(input: {
   const sameCity = (project: ProjectImageSource) => project.cityName === input.cityName;
   const toImages = (projects: readonly ProjectImageSource[]) =>
     projects.flatMap((project) => {
-      if (sameCity(project)) return project.images.map((src) => ({ src, alt: project.title }));
+      // Projekttitel nur, wenn er keinen anderen Ort nennt („Umzug Attendorn – Siegen“ auf der Kreuztal-Seite)
+      if (sameCity(project) && !namesOtherTown(project.title, input.cityName)) {
+        return project.images.map((src) => ({ src, alt: project.title }));
+      }
       const alt = regionalProjectAlt(project.serviceKey);
       return project.images.map((src) => ({ src, alt, regional: true }));
     });

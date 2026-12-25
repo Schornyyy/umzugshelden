@@ -2,6 +2,7 @@ import { createCityServiceBlock } from "@/lib/cityServiceBlockFactory";
 import type { LayoutImage } from "@/lib/cityDefaultImages";
 import { LEAD_FORM_ANCHOR } from "@/lib/leadContact";
 import type { Review } from "@/lib/reviewSettings";
+import { cities } from "@/statics/Lists";
 import type { CityServiceBlock, CityServiceBlockTone } from "@/types/city/CityServicePage";
 import { rotateBy } from "@/utils/stableHash";
 
@@ -17,25 +18,50 @@ export function isPlaceholderImage(src: string | undefined): boolean {
 /** Vom Generator gesetzte Galerie-Beschreibung „Umzugshelden in Olpe – Einblick 3“ – passt nicht zu Fotos aus anderen Orten. */
 const GENERIC_GALLERY_ALT = /\s–\sEinblick\s\d+$/u;
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const mentionsTown = (text: string, town: string) =>
+  new RegExp(`(^|[^\\p{L}])${escapeRegExp(town)}($|[^\\p{L}])`, "u").test(text);
+
+/** Nennt der Text einen anderen Ort als den der Seite (und den eigenen nicht)? */
+export function namesOtherTown(text: string | undefined, cityName: string): boolean {
+  if (!text || mentionsTown(text, cityName)) return false;
+  return cities.some((town) => town !== cityName && mentionsTown(text, town));
+}
+
 /**
- * Gespeicherte Bildbeschreibungen korrigieren, die nicht zum Foto passen: Projektfotos aus
- * anderen Orten (z. B. „Team beim Umzug in Olpe“ unter einem Foto aus Burbach) und die
- * Muster-Beschreibung „… – Einblick 3“ bekommen die echte Beschreibung aus dem Bilder-Pool.
+ * Gespeicherte Bildbeschreibungen korrigieren, die nicht zur Seite passen: Projektfotos aus
+ * anderen Orten (z. B. „Team beim Umzug in Olpe“ unter einem Foto aus Burbach), Beschreibungen
+ * mit fremdem Ortsnamen („Anstricharbeiten in Attendorn“ auf der Altena-Seite) und die
+ * Muster-Beschreibung „… – Einblick 3“.
  */
-function withTrueImageAlts(block: CityServiceBlock, pool: readonly LayoutImage[]): CityServiceBlock {
-  const fromPool = (src: string) => pool.find((image) => image.src === src);
-  if (block.type === "hero" || block.type === "imageText") {
-    const image = fromPool(block.image);
-    return image?.regional ? { ...block, imageAlt: image.alt } : block;
-  }
-  if (block.type !== "gallery") return block;
-  return {
-    ...block,
-    images: block.images.map((image) => {
-      const known = fromPool(image.src);
-      return known && (known.regional || GENERIC_GALLERY_ALT.test(image.alt)) ? { ...image, alt: known.alt } : image;
-    }),
+function withTrueImageAlts(
+  block: CityServiceBlock,
+  pool: readonly LayoutImage[],
+  cityName: string,
+  neutralAlt: string,
+): CityServiceBlock {
+  const altFor = (src: string, alt: string): string => {
+    const known = pool.find((image) => image.src === src);
+    if (known && (known.regional || GENERIC_GALLERY_ALT.test(alt))) return known.alt;
+    return namesOtherTown(alt, cityName) ? neutralAlt : alt;
   };
+  const titleFor = (title: string | undefined) => (namesOtherTown(title, cityName) ? undefined : title);
+  switch (block.type) {
+    case "hero":
+    case "imageText":
+      return { ...block, imageAlt: altFor(block.image, block.imageAlt), imageTitle: titleFor(block.imageTitle) };
+    case "gallery":
+    case "imageCollage":
+      return { ...block, images: block.images.map((image) => ({ ...image, alt: altFor(image.src, image.alt), title: titleFor(image.title) })) };
+    case "carousel":
+      return { ...block, slides: block.slides.map((slide) => ({ ...slide, imageAlt: altFor(slide.image, slide.imageAlt), imageTitle: titleFor(slide.imageTitle) })) };
+    case "imageCards":
+      return { ...block, cards: block.cards.map((card) => ({ ...card, imageAlt: altFor(card.image, card.imageAlt) })) };
+    case "beforeAfter":
+      return { ...block, beforeAlt: altFor(block.beforeImage, block.beforeAlt), afterAlt: altFor(block.afterImage, block.afterAlt) };
+    default:
+      return block;
+  }
 }
 /** Ab dieser Länge wird ein reiner Textblock zu Bild + Text. */
 const MIN_WORDS_FOR_IMAGE = 40;
@@ -161,7 +187,11 @@ export function composeCityPageLayout(
   },
 ): CityServiceBlock[] {
   const visible = dropDuplicateTemplateTopics(
-    blocks.filter((block) => block.enabled).map((block) => withTrueImageAlts(structuredClone(block), options.images)),
+    blocks
+      .filter((block) => block.enabled)
+      .map((block) =>
+        withTrueImageAlts(structuredClone(block), options.images, options.cityName, `${options.serviceLabel} – Projekt der Umzugshelden aus der Region`),
+      ),
   );
   const taken = usedImages(visible);
   const fresh = options.images.filter((image) => !taken.has(image.src));

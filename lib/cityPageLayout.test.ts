@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composeCityPageLayout, replacePlaceholderImages } from "./cityPageLayout";
+import { composeCityPageLayout, namesOtherTown, replacePlaceholderImages } from "./cityPageLayout";
 import type { CityServiceBlock } from "@/types/city/CityServicePage";
 
 const longText = Array.from({ length: 60 }, (_, index) => `Wort${index}`).join(" ");
@@ -112,4 +112,17 @@ test("stored alt texts on photos from other towns are replaced by the neutral po
   const ownOut = byId.get("own");
   assert.ok(heroOut?.type === "hero" && heroOut.imageAlt === "Entrümpelung – Projekt der Umzugshelden aus der Region");
   assert.ok(ownOut?.type === "imageText" && ownOut.imageAlt === "Unser Team in Olpe");
+});
+
+test("alt texts naming another town become neutral, own-town and route alts stay", () => {
+  assert.equal(namesOtherTown("Anstricharbeiten in Attendorn", "Altena"), true);
+  assert.equal(namesOtherTown("Umzug von Olpe nach Siegen", "Olpe"), false);
+  assert.equal(namesOtherTown("Wände streichen in Altena", "Altena"), false);
+  assert.equal(namesOtherTown("Frisch gestrichene Wand", "Altena"), false);
+  const hero: CityServiceBlock = { ...base, id: "hero", type: "hero", title: "T", description: "D", image: "/attendorn.jpg", imageAlt: "Anstricharbeiten in Attendorn", imageTitle: "Anstricharbeiten in Attendorn", formTitle: "F", formText: "F" };
+  const output = composeCityPageLayout([hero], { images, cityName: "Altena", serviceLabel: "Anstricharbeiten", aboutImage: { src: "/team.jpg", alt: "Team" } });
+  const heroOut = output.find((block) => block.id === "hero");
+  assert.ok(heroOut?.type === "hero");
+  assert.equal(heroOut.imageAlt, "Anstricharbeiten – Projekt der Umzugshelden aus der Region");
+  assert.equal(heroOut.imageTitle, undefined);
 });
